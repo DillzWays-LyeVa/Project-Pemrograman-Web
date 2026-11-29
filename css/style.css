@@ -489,5 +489,6 @@ th {
     .hero, .checkout-grid, .admin-layout {
         grid-template-columns: 1fr;
         flex-direction: column;
+        color: #fff;
     }
 }
