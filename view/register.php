@@ -79,7 +79,7 @@
             </form>
 
             <div class="auth-footer">
-                <p>Sudah punya akun? <a href="login.">Login di sini</a></p>
+                <p>Sudah punya akun? <a href="login.php">Login di sini</a></p>
                 <p style="margin-top: 10px; font-size: 0.85rem;">
                     <a href="index.php" style="color: var(--espresso);">&larr; Kembali ke Beranda</a>
                 </p>
