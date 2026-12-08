@@ -10,7 +10,7 @@ function redirectRole($role)
     } elseif ($role === 'kasir') {
         header("Location: ../kasir/kasir_dashboard.php");
     } elseif ($role === 'pelanggan') {
-        header("Location: ../cust_dashboard.php");
+        header("Location: ../customer/cust_dashboard.php");
     } else {
         header("Location: auth_login.php?error=role");
     }

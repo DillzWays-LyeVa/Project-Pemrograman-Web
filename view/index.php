@@ -624,6 +624,10 @@ a {
                 EXPLORE OUR MENU &nbsp; ↗
             </a>
 
+            <a href="../customer/order_screen.php" class="sem-button">
+                ORDER NOW! &nbsp; ↗
+            </a>
+
         </div>
 
         <div class="sem-hero-image">

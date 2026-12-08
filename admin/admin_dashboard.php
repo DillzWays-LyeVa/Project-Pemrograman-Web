@@ -1,4 +1,3 @@
-
 <?php
 require '../config/koneksi.php';
 require '../config/cek_akses.php';

@@ -48,19 +48,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } else {
 
+            // Membuat ID pelanggan otomatis dengan format US-001, US-002, dan seterusnya
+            $ambilNomor = mysqli_prepare(
+                $conn,
+                "SELECT MAX(CAST(SUBSTRING(id_user, 4) AS UNSIGNED)) AS nomor
+                 FROM users
+                 WHERE id_user LIKE 'US-%'"
+            );
+
+            mysqli_stmt_execute($ambilNomor);
+            $hasilNomor = mysqli_stmt_get_result($ambilNomor);
+            $dataNomor = mysqli_fetch_assoc($hasilNomor);
+
+            $nomorBaru = (int) ($dataNomor['nomor'] ?? 0) + 1;
+            $idUser = 'US-' . str_pad($nomorBaru, 3, '0', STR_PAD_LEFT);
+
+            mysqli_stmt_close($ambilNomor);
+
             // Enkripsi password
             $hashed_password = password_hash($password, PASSWORD_DEFAULT);
 
-            // Simpan akun pelanggan
+            // Simpan akun pelanggan beserta ID yang sudah dibuat
             $query = mysqli_prepare(
                 $conn,
-                "INSERT INTO users (nama, email, no_hp, password, role)
-                 VALUES (?, ?, ?, ?, 'pelanggan')"
+                "INSERT INTO users (id_user, nama, email, no_hp, password, role)
+                 VALUES (?, ?, ?, ?, ?, 'pelanggan')"
             );
 
             mysqli_stmt_bind_param(
                 $query,
-                "ssss",
+                "sssss",
+                $idUser,
                 $nama,
                 $email,
                 $no_hp,
