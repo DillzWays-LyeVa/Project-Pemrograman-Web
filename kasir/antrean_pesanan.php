@@ -7,13 +7,16 @@ wajibLogin(['kasir']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
-    $orderId = (int)($_POST['id_pesanan'] ?? 0);
+    $orderId = trim($_POST['id_pesanan'] ?? '');
+    if ($orderId === '') {
+        redirectWithMessage('antrean_pesanan.php', 'error', 'ID pesanan tidak valid.');
+    }
     $action = $_POST['action'] ?? '';
 
     mysqli_begin_transaction($conn);
     try {
         $stmt = mysqli_prepare($conn, "SELECT status_pesanan, batas_waktu FROM pesanan WHERE id_pesanan=? FOR UPDATE");
-        mysqli_stmt_bind_param($stmt, 'i', $orderId);
+        mysqli_stmt_bind_param($stmt, 's', $orderId);
         mysqli_stmt_execute($stmt);
         $order = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         mysqli_stmt_close($stmt);
@@ -31,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Perubahan status tidak diizinkan.');
             }
             $stmt = mysqli_prepare($conn, "UPDATE pesanan SET status_pesanan=? WHERE id_pesanan=?");
-            mysqli_stmt_bind_param($stmt, 'si', $newStatus, $orderId);
+            mysqli_stmt_bind_param($stmt, 'ss', $newStatus, $orderId);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
             $message = 'Status pesanan berhasil diperbarui.';
@@ -64,7 +67,7 @@ if (in_array($queueStatus, $queueStatuses, true)) {
     $types .= 's';
 }
 if ($queueSearch !== '') {
-    $sql .= " AND (p.kode_pesanan LIKE ? OR p.nama_pemesan LIKE ?)";
+    $sql .= " AND (p.id_pesanan LIKE ? OR p.nama_pemesan LIKE ?)";
     $keyword = '%' . $queueSearch . '%';
     $params[] = $keyword;
     $params[] = $keyword;
@@ -117,7 +120,7 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
         <div class="queue-summary-item"><span>Siap Diambil</span><strong><?= (int)($queueCounts['siap_diambil'] ?? 0); ?></strong></div>
     </div>
     <form method="GET" class="queue-filter">
-        <input class="form-control" type="search" name="cari" value="<?= e($queueSearch); ?>" placeholder="Cari kode pesanan atau nama pelanggan...">
+        <input class="form-control" type="search" name="cari" value="<?= e($queueSearch); ?>" placeholder="Cari ID pesanan atau nama pelanggan...">
         <select class="form-control" name="status">
             <option value="">Semua Status</option>
             <option value="diproses" <?= $queueStatus==='diproses'?'selected':''; ?>>Diproses</option>
@@ -126,13 +129,14 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
         <button class="btn btn-dark" type="submit">Terapkan</button>
         <a class="btn btn-outline" href="antrean_pesanan.php">Reset</a>
     </form>
-    <div class="table-wrap"><table><thead><tr><th>Kode / Waktu</th><th>Pelanggan</th><th>Pesanan</th><th>Total</th><th>Pembayaran</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>
+    <div class="table-wrap">
+        <table><thead><tr><th>ID Pesanan / Waktu</th><th>Pelanggan</th><th>Pesanan</th><th>Total</th><th>Pembayaran</th><th>Status</th><th>Tindakan</th></tr></thead><tbody>
     <?php if (mysqli_num_rows($orders) === 0): ?><tr><td colspan="7" class="text-center">Belum ada antrean aktif.</td></tr><?php endif; ?>
     <?php while ($order=mysqli_fetch_assoc($orders)): ?>
         <?php
-        $id = (int)$order['id_pesanan'];
+        $id = (string)$order['id_pesanan'];
         $detailStmt = mysqli_prepare($conn, "SELECT d.*,m.nama_menu FROM detail_pesanan d JOIN menu m ON m.id_menu=d.id_menu WHERE d.id_pesanan=?");
-        mysqli_stmt_bind_param($detailStmt, 'i', $id);
+        mysqli_stmt_bind_param($detailStmt, 's', $id);
         mysqli_stmt_execute($detailStmt);
         $details = mysqli_stmt_get_result($detailStmt);
         ?>
