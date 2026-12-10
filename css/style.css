@@ -1,494 +1,856 @@
-/* =========================================
-   1. VARIABEL WARNA & RESET DASAR
-   ========================================= */
-:root {
-    --bg-cream: #eee3d4;
-    --bg-card: #FFFFFF;
-    --espresso: #3E2723;
-    --espresso-light: #5D4037;
-    --caramel: #C87D55;
-    --caramel-hover: #B06741;
-    --text-main: #2C1E1B;
-    --text-muted: #796864;
-    --border-color: #E6DDD5;
-    --success: #2E7D32;
-    --danger: #C62828;
-    --warning: #EF6C00;
-}
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-}
+/* =====================================================
+   SEMPAT COFFEE
+   CASHIER / POINT OF SALE
+===================================================== */
 
-body {
-    background-color: var(--bg-cream);
-    color: var(--text-main);
-    line-height: 1.6;
-}
 
-a {
-    text-decoration: none;
-    color: inherit;
-}
+/* =====================================================
+   1. TRANSACTION LAYOUT
+===================================================== */
 
-.container {
-    max-width: 1140px;
-    margin: 0 auto;
-    padding: 0 20px;
-}
-
-/* =========================================
-   2. NAVBAR & FOOTER
-   ========================================= */
-.navbar {
-    background-color: var(--bg-card);
-    border-bottom: 1px solid var(--border-color);
-    padding: 15px 0;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-}
-
-.nav-wrapper {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.logo {
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: var(--espresso);
-    letter-spacing: 1px;
-}
-
-.nav-links {
-    display: flex;
-    gap: 24px;
-    align-items: center;
-    list-style: none;
-}
-
-.nav-links a:hover, .nav-links a.active {
-    color: var(--caramel);
-    font-weight: 600;
-}
-
-.btn {
-    display: inline-block;
-    padding: 10px 18px;
-    border-radius: 8px;
-    font-weight: 600;
-    cursor: pointer;
-    border: none;
-    transition: 0.2s;
-    text-align: center;
-}
-
-.btn-primary {
-    background-color: var(--caramel);
-    color: #fff;
-}
-
-.btn-primary:hover {
-    background-color: var(--caramel-hover);
-}
-
-.btn-dark {
-    background-color: var(--espresso);
-    color: #fff;
-}
-
-.btn-outline {
-    border: 1px solid var(--espresso);
-    color: var(--espresso);
-    background: transparent;
-}
-
-.btn-disabled {
-    background-color: #D7CCC8;
-    color: #6D4C41;
-    cursor: not-allowed;
-}
-
-.footer {
-    background-color: var(--espresso);
-    color: var(--bg-cream);
-    padding: 40px 0 20px;
-    margin-top: 60px;
-}
-
-.footer-grid {
+.transaction-container {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 24px;
-    margin-bottom: 24px;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+    gap: 22px;
+    align-items: start;
 }
 
-.footer-bottom {
-    text-align: center;
-    border-top: 1px solid var(--espresso-light);
-    padding-top: 16px;
-    font-size: 0.9rem;
-    color: #D7CCC8;
+.transaction-container > div {
+    min-width: 0;
 }
 
-/* =========================================
-   3. HERO SECTION & KATALOG MENU
-   ========================================= */
-.hero {
-    background: linear-gradient(135deg, var(--espresso) 0%, var(--espresso-light) 100%);
-    color: #fff;
+.transaction-container .panel {
+    margin-bottom: 20px;
+    padding: 22px;
     border-radius: 16px;
-    padding: 50px 40px;
-    margin: 30px 0;
+    background: #fffdf9;
+    border: 1px solid #eadfd2;
+    box-shadow: 0 3px 12px rgba(70, 48, 35, 0.04);
+}
+
+.transaction-container .panel h2 {
+    color: #493128;
+    font-size: 19px;
+    margin: 0 0 15px;
+}
+
+
+/* =====================================================
+   2. SECTION HEADING
+===================================================== */
+
+.cashier-section-heading {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 30px;
-}
-
-.hero h1 {
-    font-size: 2.2rem;
-    margin-bottom: 12px;
-}
-
-.hero p {
-    color: #EFEBE9;
-    margin-bottom: 24px;
-    max-width: 520px;
-}
-
-.section-title {
-    font-size: 1.5rem;
-    color: var(--espresso);
-    margin: 30px 0 18px;
-}
-
-/* Filter & Search Bar */
-.filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     gap: 15px;
-    margin: 25px 0;
-}
-
-.search-box {
-    display: flex;
-    gap: 8px;
-    flex: 1;
-    min-width: 260px;
-}
-
-.search-box input {
-    width: 100%;
-    padding: 10px 14px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-}
-
-.category-tabs {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.tab-btn {
-    padding: 8px 16px;
-    border-radius: 20px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-card);
-    cursor: pointer;
-}
-
-.tab-btn.active {
-    background: var(--espresso);
-    color: #fff;
-    border-color: var(--espresso);
-}
-
-/* Menu Grid */
-.menu-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 20px;
-}
-
-.menu-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    position: relative;
-}
-
-.menu-img {
-    width: 100%;
-    height: 180px;
-    object-fit: cover;
-    background-color: #EFEBE9;
-}
-
-.badge-habis {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    background: var(--danger);
-    color: #fff;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.8rem;
-    font-weight: bold;
-}
-
-.menu-body {
-    padding: 16px;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-}
-
-.menu-title {
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: var(--espresso);
-}
-
-.menu-desc {
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin: 6px 0 12px;
-}
-
-.menu-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: auto;
-}
-
-.price {
-    font-weight: 700;
-    color: var(--caramel);
-    font-size: 1.05rem;
-}
-
-/* =========================================
-   4. MODAL KUSTOMISASI MINUMAN
-   ========================================= */
-.modal-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 200;
-    justify-content: center;
-    align-items: center;
-    padding: 20px;
-}
-
-.modal-overlay.show {
-    display: flex;
-}
-
-.modal-box {
-    background: var(--bg-card);
-    width: 100%;
-    max-width: 480px;
-    border-radius: 14px;
-    padding: 24px;
-    position: relative;
-}
-
-.modal-close {
-    position: absolute;
-    top: 16px;
-    right: 18px;
-    font-size: 1.4rem;
-    cursor: pointer;
-    border: none;
-    background: none;
-}
-
-.form-group {
-    margin: 14px 0;
-}
-
-.form-group label {
-    display: block;
-    font-weight: 600;
-    margin-bottom: 6px;
-    font-size: 0.9rem;
-}
-
-.radio-group {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.radio-pill {
-    border: 1px solid var(--border-color);
-    padding: 8px 14px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 0.9rem;
-}
-
-.form-control {
-    width: 100%;
-    padding: 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-}
-
-/* =========================================
-   5. CHECKOUT & PELACAKAN PESANAN
-   ========================================= */
-.checkout-grid {
-    display: grid;
-    grid-template-columns: 1.2fr 1fr;
-    gap: 24px;
-    margin-top: 24px;
-}
-
-.card-box {
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 24px;
-}
-
-.cart-item {
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.countdown-box {
-    background: #FFF3E0;
-    border: 1px solid #FFB74D;
-    color: #E65100;
-    padding: 14px;
-    border-radius: 8px;
-    text-align: center;
     margin-bottom: 20px;
 }
 
-.stepper {
+.cashier-section-heading h2 {
+    margin: 5px 0 7px !important;
+    font-size: 21px !important;
+}
+
+.cashier-section-heading p {
+    margin: 0;
+    font-size: 13px;
+    color: #89776a;
+}
+
+.cashier-section-heading .eyebrow {
+    color: #a17a60;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+
+/* =====================================================
+   3. MENU SEARCH
+===================================================== */
+
+.cashier-search-form {
     display: flex;
-    justify-content: space-between;
-    margin: 20px 0;
-    position: relative;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
 }
 
-.step {
-    text-align: center;
-    font-size: 0.85rem;
-    color: var(--text-muted);
+.cashier-search-form input {
     flex: 1;
+    min-width: 0;
+    height: 45px;
+    padding: 0 14px;
+    border: 1px solid #e4d7c9;
+    border-radius: 9px;
+    background: #fff;
+    color: #493128;
+    font-size: 13px;
+    outline: none;
+    transition: 0.2s ease;
 }
 
-.step.active {
-    color: var(--success);
+.cashier-search-form input:focus {
+    border-color: #87634f;
+    box-shadow: 0 0 0 3px rgba(135, 99, 79, 0.10);
+}
+
+.cashier-search-form button {
+    height: 45px;
+    padding: 0 20px;
+    white-space: nowrap;
+}
+
+.cashier-result-label {
+    margin: 0 0 15px;
+    color: #88766a;
+    font-size: 13px;
+}
+
+.cashier-result-label strong {
+    color: #493128;
+}
+
+
+/* =====================================================
+   4. MENU PRODUCT GRID
+===================================================== */
+
+.cashier-product-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.cashier-product-card {
+    display: block;
+    overflow: hidden;
+    text-decoration: none;
+    color: #493128;
+    background: #fff;
+    border: 1px solid #eadfd2;
+    border-radius: 13px;
+    transition: transform 0.2s ease,
+                box-shadow 0.2s ease,
+                border-color 0.2s ease;
+}
+
+.cashier-product-card:hover {
+    transform: translateY(-3px);
+    border-color: #a17a60;
+    box-shadow: 0 7px 18px rgba(70, 48, 35, 0.10);
+}
+
+.cashier-product-card.active {
+    border: 2px solid #694536;
+    box-shadow: 0 0 0 3px rgba(105, 69, 54, 0.08);
+}
+
+.cashier-product-image {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    background: #eee5d9;
+}
+
+.cashier-product-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s ease;
+}
+
+.cashier-product-card:hover .cashier-product-image img {
+    transform: scale(1.05);
+}
+
+.cashier-product-name {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    color: #493128;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.cashier-no-image {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 130px;
+    background: #e9d9c5;
+    color: #604333;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.cashier-no-image small {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 1px;
+}
+
+
+/* =====================================================
+   5. EMPTY STATE
+===================================================== */
+
+.cashier-empty-menu,
+.cashier-cart-empty {
+    padding: 35px 15px;
+    border: 1px dashed #d9c8b7;
+    border-radius: 12px;
+    background: #faf6f0;
+    text-align: center;
+    color: #806b5b;
+}
+
+.cashier-empty-menu p,
+.cashier-cart-empty p {
+    margin: 0;
+    font-size: 13px;
+}
+
+.cashier-cart-empty h3 {
+    margin: 0 0 8px;
+    color: #604333;
+    font-size: 15px;
+}
+
+
+/* =====================================================
+   6. SELECTED MENU DETAIL
+===================================================== */
+
+.cashier-detail-card {
+    margin-top: 25px;
+    padding: 20px;
+    border: 1px solid #e7dacc;
+    border-radius: 14px;
+    background: #faf6f0;
+    animation: cashierFadeIn 0.25s ease;
+}
+
+.cashier-detail-header {
+    margin-bottom: 17px;
+}
+
+.cashier-detail-header .eyebrow {
+    color: #a17a60;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.cashier-detail-header h3 {
+    margin: 6px 0 0;
+    color: #493128;
+    font-size: 19px;
+}
+
+.cashier-detail-content {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 20px;
+}
+
+.cashier-detail-image {
+    width: 125px;
+    height: 125px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #eee5d9;
+}
+
+.cashier-detail-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cashier-detail-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.cashier-detail-info h2 {
+    margin: 5px 0 8px !important;
+    color: #694536 !important;
+    font-size: 23px !important;
+}
+
+.cashier-detail-info p {
+    margin: 5px 0;
+    color: #89776a;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.cashier-detail-info .muted {
+    color: #89776a;
+    font-size: 12px;
+}
+
+
+/* =====================================================
+   7. DETAIL ORDER FORM
+===================================================== */
+
+.cashier-detail-form {
+    padding-top: 18px;
+    border-top: 1px solid #e5d8c9;
+}
+
+.cashier-detail-form .form-group {
+    margin-bottom: 17px;
+}
+
+.cashier-detail-form .form-group > label {
+    display: block;
+    margin-bottom: 9px;
+    color: #493128;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cashier-detail-form input[type="number"],
+.cashier-detail-form input[type="text"] {
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+    border: 1px solid #e4d7c9;
+    border-radius: 8px;
+    background: #fff;
+    color: #493128;
+    font-size: 13px;
+    outline: none;
+}
+
+.cashier-detail-form input:focus {
+    border-color: #87634f;
+    box-shadow: 0 0 0 3px rgba(135, 99, 79, 0.08);
+}
+
+
+/* =====================================================
+   8. RADIO OPTIONS
+===================================================== */
+
+.cashier-option-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.cashier-option-list label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border: 1px solid #e4d8cb;
+    border-radius: 8px;
+    background: #fff;
+    color: #604333;
+    font-size: 12px;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.cashier-option-list label:hover {
+    border-color: #a17a60;
+    background: #faf5ef;
+}
+
+.cashier-option-list label:has(input:checked) {
+    border-color: #694536;
+    background: #f0e3d5;
+    color: #493128;
+    font-weight: 600;
+}
+
+.cashier-option-list input[type="radio"] {
+    accent-color: #694536;
+    cursor: pointer;
+}
+
+
+/* =====================================================
+   9. ADD TO CART BUTTON
+===================================================== */
+
+.cashier-detail-form .btn-primary {
+    min-height: 45px;
+    border-radius: 9px;
+    font-weight: 600;
+    transition: 0.2s ease;
+}
+
+.cashier-detail-form .btn-primary:hover {
+    filter: brightness(0.94);
+    transform: translateY(-1px);
+}
+
+
+/* =====================================================
+   10. CART HEADER
+===================================================== */
+
+.cashier-cart-count {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 55px;
+    padding: 7px 12px;
+    border-radius: 20px;
+    background: #f0e3d5;
+    color: #694536;
+    font-size: 11px;
     font-weight: 700;
 }
 
-/* =========================================
-   6. DASHBOARD KASIR & ADMIN
-   ========================================= */
-.admin-layout {
+
+/* =====================================================
+   11. CART ITEMS
+===================================================== */
+
+.cashier-cart-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.cashier-cart-item {
     display: grid;
-    grid-template-columns: 240px 1fr;
-    min-height: 100vh;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 13px;
+    padding: 17px 0;
+    border-bottom: 1px solid #eee3d7;
 }
 
-.sidebar {
-    background: var(--espresso);
-    color: #fff;
-    padding: 24px 16px;
+.cashier-cart-info {
+    min-width: 0;
 }
 
-.sidebar h2 {
-    margin-bottom: 24px;
-    font-size: 1.3rem;
+.cashier-cart-info h3 {
+    margin: 0 0 6px;
+    color: #493128;
+    font-size: 14px;
+    font-weight: 700;
 }
 
-.sidebar a {
-    display: block;
-    padding: 12px 14px;
+.cashier-cart-info p {
+    margin: 4px 0;
+    color: #89776a;
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.cashier-unit-price {
+    display: inline-block;
+    margin-top: 5px;
+    color: #806957;
+    font-size: 11px;
+}
+
+
+/* =====================================================
+   12. QUANTITY BUTTONS
+===================================================== */
+
+.cashier-cart-controls {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.cashier-cart-controls form {
+    margin: 0;
+}
+
+.cashier-qty-btn {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #d9c7b6;
     border-radius: 8px;
-    margin-bottom: 6px;
-    color: #EFEBE9;
+    background: #fff;
+    color: #604333;
+    font-size: 18px;
+    cursor: pointer;
+    transition: 0.2s ease;
 }
 
-.sidebar a.active, .sidebar a:hover {
-    background: var(--espresso-light);
-    color: #fff;
+.cashier-qty-btn:hover {
+    border-color: #694536;
+    background: #f0e3d5;
 }
 
-.admin-main {
-    padding: 28px;
+.cashier-qty-number {
+    min-width: 20px;
+    color: #493128;
+    font-size: 13px;
+    text-align: center;
 }
 
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 16px;
-    margin-bottom: 24px;
+
+/* =====================================================
+   13. ITEM SUBTOTAL
+===================================================== */
+
+.cashier-cart-subtotal {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: right;
 }
 
-.stat-card {
-    background: var(--bg-card);
-    padding: 20px;
-    border-radius: 10px;
-    border: 1px solid var(--border-color);
+.cashier-cart-subtotal span {
+    color: #89776a;
+    font-size: 10px;
 }
 
-.stat-card h3 {
-    font-size: 0.9rem;
-    color: var(--text-muted);
+.cashier-cart-subtotal strong {
+    color: #493128;
+    font-size: 13px;
+    white-space: nowrap;
 }
 
-.stat-card p {
-    font-size: 1.6rem;
-    font-weight: 800;
-    color: var(--espresso);
-    margin-top: 6px;
+
+/* =====================================================
+   14. REMOVE CART ITEM
+===================================================== */
+
+.cashier-cart-remove {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-align: right;
 }
 
-table {
+.cashier-cart-remove button {
+    padding: 5px 0;
+    border: none;
+    background: transparent;
+    color: #a34c40;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cashier-cart-remove button:hover {
+    color: #7e3028;
+    text-decoration: underline;
+}
+
+
+/* =====================================================
+   15. CART GRAND SUBTOTAL
+===================================================== */
+
+.cashier-cart-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-top: 20px;
+    padding: 18px;
+    border: 1px solid #e8d8c6;
+    border-radius: 12px;
+    background: #f0e3d5;
+}
+
+.cashier-cart-total span {
+    color: #604333;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cashier-cart-total strong {
+    color: #604333;
+    font-size: 21px;
+    font-weight: 700;
+}
+
+
+/* =====================================================
+   16. CUSTOMER SEARCH
+===================================================== */
+
+.transaction-container .search-box {
+    display: flex;
+    gap: 9px;
+    margin-bottom: 15px;
+}
+
+.transaction-container .search-box input {
+    flex: 1;
+    min-width: 0;
+}
+
+.member-pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 12px 0;
+    padding: 0;
+    list-style: none;
+}
+
+.member-pick-list li {
+    padding: 12px;
+    border: 1px solid #eadfd2;
+    border-radius: 9px;
+    background: #fff;
+}
+
+.member-pick-list label {
+    display: block;
+    color: #493128;
+    font-size: 12px;
+    line-height: 1.7;
+    cursor: pointer;
+}
+
+.member-pick-list input {
+    accent-color: #694536;
+}
+
+.member-pick-list small {
+    color: #89776a;
+    overflow-wrap: anywhere;
+}
+
+
+/* =====================================================
+   17. CHECKOUT FORM
+===================================================== */
+
+#cashierCheckoutForm .form-group {
+    margin-bottom: 16px;
+}
+
+#cashierCheckoutForm .form-group label {
+    display: block;
+    margin-bottom: 7px;
+    color: #493128;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+#cashierCheckoutForm .form-control {
     width: 100%;
-    border-collapse: collapse;
-    background: var(--bg-card);
-    border-radius: 10px;
-    overflow: hidden;
+    min-height: 42px;
+    padding: 10px 12px;
+    border: 1px solid #e4d7c9;
+    border-radius: 8px;
+    background: #fff;
+    color: #493128;
+    font-size: 13px;
+    outline: none;
 }
 
-th, td {
-    padding: 12px 15px;
-    text-align: left;
-    border-bottom: 1px solid var(--border-color);
-    font-size: 0.92rem;
+#cashierCheckoutForm .form-control:focus {
+    border-color: #87634f;
+    box-shadow: 0 0 0 3px rgba(135, 99, 79, 0.08);
 }
 
-th {
-    background: #EFEBE9;
-    color: var(--espresso);
+#cashierCheckoutForm .notice {
+    margin: 13px 0;
+    padding: 13px;
+    border: 1px solid #ead9c4;
+    border-radius: 9px;
+    background: #faf4eb;
+    color: #705643;
+    font-size: 12px;
+    line-height: 1.7;
 }
 
-@media (max-width: 768px) {
-    .hero, .checkout-grid, .admin-layout {
-        grid-template-columns: 1fr;
-        flex-direction: column;
-        color: #fff;
+#cashierCheckoutForm .notice p {
+    margin: 6px 0 0;
+}
+
+#cashierCheckoutForm .btn-primary {
+    min-height: 45px;
+    border-radius: 9px;
+    font-weight: 600;
+}
+
+
+/* =====================================================
+   18. ANIMATION
+===================================================== */
+
+@keyframes cashierFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
     }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* =====================================================
+   19. TABLET RESPONSIVE
+===================================================== */
+
+@media (max-width: 1000px) {
+
+    .transaction-container {
+        grid-template-columns: 1fr;
+    }
+
+    .cashier-product-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+}
+
+
+/* =====================================================
+   20. MOBILE RESPONSIVE
+===================================================== */
+
+@media (max-width: 650px) {
+
+    .transaction-container {
+        gap: 14px;
+    }
+
+    .transaction-container .panel {
+        padding: 16px;
+        border-radius: 13px;
+    }
+
+    .cashier-product-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 11px;
+    }
+
+    .cashier-product-name {
+        min-height: 45px;
+        padding: 9px 6px;
+        font-size: 12px;
+    }
+
+    .cashier-search-form {
+        flex-direction: column;
+    }
+
+    .cashier-search-form input,
+    .cashier-search-form button {
+        width: 100%;
+    }
+
+    .cashier-detail-card {
+        padding: 15px;
+    }
+
+    .cashier-detail-content {
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .cashier-detail-image {
+        width: 95px;
+        height: 95px;
+    }
+
+    .cashier-detail-info h2 {
+        font-size: 19px !important;
+    }
+
+    .cashier-option-list {
+        gap: 7px;
+    }
+
+    .cashier-option-list label {
+        padding: 8px 10px;
+        font-size: 11px;
+    }
+
+    .cashier-cart-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+    }
+
+    .cashier-cart-subtotal {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        text-align: left;
+    }
+
+    .cashier-cart-remove {
+        grid-column: 1 / -1;
+    }
+
+    .cashier-cart-total {
+        padding: 15px;
+    }
+
+    .cashier-cart-total strong {
+        font-size: 18px;
+    }
+
+    .cashier-section-heading h2 {
+        font-size: 18px !important;
+    }
+
+    .transaction-container .search-box {
+        flex-direction: column;
+    }
+
+}
+
+
+/* =====================================================
+   21. SMALL MOBILE
+===================================================== */
+
+@media (max-width: 380px) {
+
+    .cashier-product-grid {
+        gap: 8px;
+    }
+
+    .cashier-product-name {
+        font-size: 11px;
+    }
+
+    .cashier-detail-image {
+        width: 80px;
+        height: 80px;
+    }
+
+    .cashier-cart-controls {
+        gap: 6px;
+    }
+
+    .cashier-qty-btn {
+        width: 27px;
+        height: 27px;
+    }
+
 }

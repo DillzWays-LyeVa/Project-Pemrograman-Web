@@ -1,7 +1,13 @@
 <?php
 session_start();
-session_unset();
+
+// Hapus seluruh data session
+$_SESSION = [];
+
+// Hancurkan session
 session_destroy();
-header("Location: login.php");
+
+// Kembali ke halaman utama
+header("Location: ../view/index.php");
 exit;
 ?>

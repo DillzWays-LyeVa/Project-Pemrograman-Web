@@ -52,7 +52,7 @@
                 <p>Masuk untuk mulai memesan atau mengelola gerai</p>
             </div>
 
-            <form action="proses_login.php" method="POST">
+            <form action="../auth/auth_login.php" method="POST">
                 <div class="form-group">
                     <label for="email">Email</label>
                     <input type="email" id="email" name="email" class="form-control" placeholder="nama@email.com" required>

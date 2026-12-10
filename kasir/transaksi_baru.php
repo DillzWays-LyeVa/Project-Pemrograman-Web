@@ -1,0 +1,2443 @@
+<?php
+require '../config/koneksi.php';
+require '../config/cek_akses.php';
+require '../config/functions.php';
+
+wajibLogin(['kasir']);
+
+$cartKey = 'cart_cashier';
+
+if (!isset($_SESSION[$cartKey])) {
+    $_SESSION[$cartKey] = [];
+}
+
+$error = '';
+$memberResults = [];
+$showChange = false;
+$changeAmount = null;
+$cashReceivedForDisplay = trim($_POST['uang_diterima'] ?? '');
+
+$memberQuery = trim($_GET['cari_member'] ?? '');
+$customerKindQuery = $_GET['jenis_pelanggan'] ?? '';
+$menuQuery = trim($_GET['cari_menu'] ?? '');
+$selectedMenuId = trim($_GET['pilih_menu'] ?? '');
+$selectedMenu = null;
+
+
+/* =========================================
+   PENCARIAN MEMBER
+========================================= */
+
+if ($memberQuery !== '') {
+    $keyword = '%' . $memberQuery . '%';
+
+    $stmt = mysqli_prepare(
+        $conn,
+        "SELECT id_user, nama, email, no_hp
+         FROM users
+         WHERE role = 'pelanggan'
+         AND (nama LIKE ? OR email LIKE ? OR no_hp LIKE ?)
+         ORDER BY nama
+         LIMIT 10"
+    );
+
+    mysqli_stmt_bind_param(
+        $stmt,
+        'sss',
+        $keyword,
+        $keyword,
+        $keyword
+    );
+
+    mysqli_stmt_execute($stmt);
+
+    $result = mysqli_stmt_get_result($stmt);
+
+    while ($row = mysqli_fetch_assoc($result)) {
+        $memberResults[] = $row;
+    }
+
+    mysqli_stmt_close($stmt);
+}
+
+
+/* =========================================
+   PROSES FORM
+========================================= */
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    verifyCsrf();
+
+    $action = $_POST['action'] ?? '';
+
+    /* TAMPILKAN PERHITUNGAN KEMBALIAN TANPA MENYIMPAN TRANSAKSI */
+
+    if ($action === 'calculate_change') {
+        $showChange = true;
+    }
+
+    /* TAMBAH MENU KE KERANJANG */
+
+    elseif ($action === 'add') {
+
+        $id = trim($_POST['id_menu'] ?? '');
+        $qty = (int)($_POST['jumlah'] ?? 0);
+        $size = $_POST['ukuran'] ?? '';
+        $sugar = $_POST['level_gula'] ?? '';
+        $ice = $_POST['level_es'] ?? '';
+        $note = trim($_POST['catatan'] ?? '');
+
+        if (
+            $id === '' ||
+            $qty < 1 ||
+            !in_array($size, ['regular', 'large'], true) ||
+            !in_array($sugar, ['normal', 'less_sugar', 'no_sugar'], true) ||
+            !in_array($ice, ['normal', 'less_ice', 'no_ice', 'hot'], true) ||
+            strlen($note) > 255
+        ) {
+            $error = 'Data menu atau pilihan varian tidak valid.';
+
+        } else {
+
+            $stmt = mysqli_prepare(
+                $conn,
+                "SELECT nama_menu, stok, status
+                 FROM menu
+                 WHERE id_menu = ?"
+            );
+
+            mysqli_stmt_bind_param($stmt, 's', $id);
+            mysqli_stmt_execute($stmt);
+
+            $menu = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+
+            mysqli_stmt_close($stmt);
+
+            $existingQty = 0;
+
+            foreach ($_SESSION[$cartKey] as $cartItem) {
+                if ((string)$cartItem['id_menu'] === $id) {
+                    $existingQty += (int)$cartItem['jumlah'];
+                }
+            }
+
+            if (
+                !$menu ||
+                $menu['status'] !== 'tersedia' ||
+                (int)$menu['stok'] < ($existingQty + $qty)
+            ) {
+                $error = 'Stok menu tidak mencukupi. Stok terbaru: ' .
+                    (int)($menu['stok'] ?? 0) . '.';
+
+            } else {
+
+                $_SESSION[$cartKey][] = [
+                    'id_menu' => $id,
+                    'jumlah' => $qty,
+                    'ukuran' => $size,
+                    'level_gula' => $sugar,
+                    'level_es' => $ice,
+                    'catatan' => $note
+                ];
+
+                header(
+                    'Location: transaksi_baru.php?cari_menu=' .
+                    urlencode($_POST['cari_menu'] ?? '')
+                );
+
+                exit;
+            }
+        }
+    }
+
+
+    /* UBAH JUMLAH MENU */
+
+    elseif ($action === 'update_qty') {
+
+        $index = (int)($_POST['index'] ?? -1);
+        $newQty = (int)($_POST['jumlah_baru'] ?? 0);
+
+        if (isset($_SESSION[$cartKey][$index])) {
+
+            if ($newQty < 1) {
+
+                unset($_SESSION[$cartKey][$index]);
+
+                $_SESSION[$cartKey] = array_values($_SESSION[$cartKey]);
+
+            } else {
+
+                $idMenu = (string) $_SESSION[$cartKey][$index]['id_menu'];
+
+                $stmt = mysqli_prepare(
+                    $conn,
+                    "SELECT stok, status
+                     FROM menu
+                     WHERE id_menu = ?"
+                );
+
+                mysqli_stmt_bind_param($stmt, 's', $idMenu);
+                mysqli_stmt_execute($stmt);
+
+                $menuStock = mysqli_fetch_assoc(
+                    mysqli_stmt_get_result($stmt)
+                );
+
+                mysqli_stmt_close($stmt);
+
+                $totalQty = 0;
+
+                foreach ($_SESSION[$cartKey] as $i => $cartItem) {
+
+                    if ((string)$cartItem['id_menu'] === $idMenu) {
+
+                        $totalQty += ($i === $index)
+                            ? $newQty
+                            : (int)$cartItem['jumlah'];
+                    }
+                }
+
+                if (
+                    !$menuStock ||
+                    $menuStock['status'] !== 'tersedia' ||
+                    $totalQty > (int)$menuStock['stok']
+                ) {
+                    $error = 'Jumlah melebihi stok yang tersedia.';
+
+                } else {
+
+                    $_SESSION[$cartKey][$index]['jumlah'] = $newQty;
+                }
+            }
+        }
+
+        if ($error === '') {
+            header('Location: transaksi_baru.php');
+            exit;
+        }
+    }
+
+
+    /* HAPUS MENU */
+
+    elseif ($action === 'remove') {
+
+        $index = (int)($_POST['index'] ?? -1);
+
+        if (isset($_SESSION[$cartKey][$index])) {
+
+            unset($_SESSION[$cartKey][$index]);
+
+            $_SESSION[$cartKey] = array_values($_SESSION[$cartKey]);
+        }
+
+        header('Location: transaksi_baru.php');
+        exit;
+    }
+
+
+    /* =====================================
+       CHECKOUT TRANSAKSI
+    ===================================== */
+
+    elseif ($action === 'checkout') {
+
+        $kind = $_POST['jenis_pelanggan'] ?? '';
+        $customerName = trim($_POST['nama_pemesan'] ?? '');
+
+        $userId = null;
+
+        $orderType = $_POST['tipe_pesanan'] ?? '';
+        $method = $_POST['metode'] ?? '';
+        $transferType = $_POST['jenis_transfer'] ?? '';
+        $paymentConfirmed = isset($_POST['pembayaran_diterima']);
+
+        $cashReceivedInput = trim($_POST['uang_diterima'] ?? '');
+        $cashReceived = null;
+
+        if (empty($_SESSION[$cartKey])) {
+            $error = 'Keranjang masih kosong.';
+
+        } elseif (!in_array($kind, ['member', 'non_member'], true)) {
+            $error = 'Pilih jenis pelanggan.';
+
+        } elseif (!in_array($orderType, ['pickup', 'dine_in'], true)) {
+            $error = 'Tipe pesanan tidak valid.';
+
+        } elseif (!in_array($method, ['tunai', 'non_tunai'], true)) {
+            $error = 'Metode pembayaran tidak valid.';
+
+        } elseif (
+            $method === 'non_tunai' &&
+            !in_array($transferType, ['qris', 'bank', 'e_wallet'], true)
+        ) {
+            $error = 'Pilih kanal pembayaran non-tunai.';
+
+        } elseif (
+            $method === 'non_tunai' && !$paymentConfirmed
+        ) {
+            $error = 'Konfirmasi bahwa pembayaran non-tunai sudah diterima.';
+
+        } elseif (
+            $method === 'tunai' &&
+            ($cashReceivedInput === '' || !ctype_digit($cashReceivedInput))
+        ) {
+            $error = 'Masukkan nominal uang pembeli dengan angka yang valid.';
+
+        } elseif (
+            $method === 'tunai' &&
+            (int)$cashReceivedInput < 0
+        ) {
+            $error = 'Nominal uang diterima tidak valid.';
+
+        } elseif ($method === 'tunai') {
+
+            $cashReceived = (int)$cashReceivedInput;
+        }
+
+
+        /* VALIDASI MEMBER */
+
+        if ($error === '' && $kind === 'member') {
+
+            $userId = trim($_POST['id_user'] ?? '');
+
+            $stmt = mysqli_prepare(
+                $conn,
+                "SELECT nama
+                 FROM users
+                 WHERE id_user = ?
+                 AND role = 'pelanggan'
+                 LIMIT 1"
+            );
+
+            mysqli_stmt_bind_param($stmt, 's', $userId);
+            mysqli_stmt_execute($stmt);
+
+            $member = mysqli_fetch_assoc(
+                mysqli_stmt_get_result($stmt)
+            );
+
+            mysqli_stmt_close($stmt);
+
+            if (!$member) {
+                $error = 'Pilih akun member yang valid.';
+            } else {
+                $customerName = $member['nama'];
+            }
+
+        } elseif (
+            $error === '' &&
+            ($customerName === '' || strlen($customerName) > 100)
+        ) {
+
+            $error = 'Nama pelanggan non-member wajib diisi maksimal 100 karakter.';
+        }
+
+
+        /* SIMPAN TRANSAKSI */
+
+        if ($error === '') {
+
+            mysqli_begin_transaction($conn);
+            $namaKunciPembayaran = null;
+
+            try {
+
+                $quantities = [];
+
+                foreach ($_SESSION[$cartKey] as $item) {
+
+                    $id = (string) $item['id_menu'];
+
+                    $quantities[$id] =
+                        ($quantities[$id] ?? 0) + (int)$item['jumlah'];
+                }
+
+                ksort($quantities);
+
+                $menuData = [];
+
+                foreach ($quantities as $id => $qty) {
+
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT nama_menu, harga, stok, status
+                         FROM menu
+                         WHERE id_menu = ?
+                         FOR UPDATE"
+                    );
+
+                    mysqli_stmt_bind_param($stmt, 's', $id);
+                    mysqli_stmt_execute($stmt);
+
+                    $menu = mysqli_fetch_assoc(
+                        mysqli_stmt_get_result($stmt)
+                    );
+
+                    mysqli_stmt_close($stmt);
+
+                    if (
+                        !$menu ||
+                        $menu['status'] !== 'tersedia' ||
+                        (int)$menu['stok'] < $qty
+                    ) {
+                        throw new Exception(
+                            'Stok ' .
+                            ($menu['nama_menu'] ?? 'menu') .
+                            ' tidak mencukupi. Stok saat ini: ' .
+                            (int)($menu['stok'] ?? 0) . '.'
+                        );
+                    }
+
+                    $menuData[$id] = $menu;
+                }
+
+
+                /* HITUNG TOTAL */
+
+                $details = [];
+                $total = 0;
+
+                foreach ($_SESSION[$cartKey] as $item) {
+
+                    $id = (string) $item['id_menu'];
+                    $qty = (int)$item['jumlah'];
+
+                    $subtotal = (int)$menuData[$id]['harga'] * $qty;
+
+                    $total += $subtotal;
+
+                    $details[] = [
+                        $id,
+                        $item['ukuran'],
+                        $item['level_gula'],
+                        $item['level_es'],
+                        $item['catatan'],
+                        $qty,
+                        $subtotal
+                    ];
+                }
+
+
+                /* HITUNG KEMBALIAN */
+
+                if ($method === 'tunai' && $cashReceived < $total) {
+
+                    throw new Exception(
+                        'Uang pembeli kurang dari total pembayaran. Total: ' .
+                        rupiah($total) . '.'
+                    );
+                }
+
+                $change = $method === 'tunai'
+                    ? $cashReceived - $total
+                    : null;
+
+
+                /* DATA PESANAN */
+
+                $code = 'SP-' . date('ymd') . '-' .
+                    strtoupper(bin2hex(random_bytes(3)));
+
+                $orderStatus = 'diproses';
+                $paymentStatus = 'diterima';
+
+                // Kolom metode pada database masih memakai enum tunai/transfer.
+                $methodDb = $method === 'non_tunai' ? 'transfer' : 'tunai';
+                $transferDb = $method === 'non_tunai' ? $transferType : null;
+
+
+                /* INSERT PESANAN */
+
+                $stmt = mysqli_prepare(
+                    $conn,
+                    "INSERT INTO pesanan
+                    (
+                        id_pesanan,
+                        id_user,
+                        nama_pemesan,
+                        tipe_pesanan,
+                        total_harga,
+                        status_pesanan
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)"
+                );
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    'ssssis',
+                    $code,
+                    $userId,
+                    $customerName,
+                    $orderType,
+                    $total,
+                    $orderStatus
+                );
+
+                mysqli_stmt_execute($stmt);
+                mysqli_stmt_close($stmt);
+
+                // id_pesanan bertipe VARCHAR, jadi gunakan kode pesanan langsung.
+                $orderId = $code;
+
+
+                /* INSERT DETAIL PESANAN */
+
+                foreach ($details as $d) {
+
+                    [
+                        $id,
+                        $size,
+                        $sugar,
+                        $ice,
+                        $note,
+                        $qty,
+                        $subtotal
+                    ] = $d;
+
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "INSERT INTO detail_pesanan
+                        (
+                            id_pesanan,
+                            id_menu,
+                            ukuran,
+                            level_gula,
+                            level_es,
+                            catatan,
+                            jumlah,
+                            subtotal
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $stmt,
+                        'ssssssii',
+                        $orderId,
+                        $id,
+                        $size,
+                        $sugar,
+                        $ice,
+                        $note,
+                        $qty,
+                        $subtotal
+                    );
+
+                    mysqli_stmt_execute($stmt);
+                    mysqli_stmt_close($stmt);
+                }
+
+
+                /* KURANGI STOK */
+
+                foreach ($quantities as $id => $qty) {
+
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE menu
+                         SET stok = stok - ?
+                         WHERE id_menu = ?
+                         AND stok >= ?"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $stmt,
+                        'isi',
+                        $qty,
+                        $id,
+                        $qty
+                    );
+
+                    mysqli_stmt_execute($stmt);
+
+                    if (mysqli_stmt_affected_rows($stmt) !== 1) {
+
+                        mysqli_stmt_close($stmt);
+
+                        throw new Exception(
+                            'Stok berubah saat transaksi disimpan. Silakan ulangi.'
+                        );
+                    }
+
+                    mysqli_stmt_close($stmt);
+
+
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE menu
+                         SET status = IF(stok = 0, 'habis', 'tersedia')
+                         WHERE id_menu = ?"
+                    );
+
+                    mysqli_stmt_bind_param($stmt, 's', $id);
+                    mysqli_stmt_execute($stmt);
+                    mysqli_stmt_close($stmt);
+                }
+
+
+                /* INSERT PEMBAYARAN */
+
+                // Buat ID pembayaran dengan nomor urut gabungan tunai/non-tunai.
+                $hasilIDPembayaran = buatIdPembayaran($conn, $methodDb);
+                $idPembayaran = $hasilIDPembayaran['id'];
+                $namaKunciPembayaran = $hasilIDPembayaran['lock'];
+
+                $cashReceivedDb = $method === 'tunai'
+                    ? $cashReceived
+                    : null;
+
+                $changeDb = $method === 'tunai'
+                    ? $change
+                    : null;
+
+                $stmt = mysqli_prepare(
+                    $conn,
+                    "INSERT INTO pembayaran
+                    (
+                        id_pembayaran,
+                        id_pesanan,
+                        metode,
+                        jenis,
+                        jumlah_bayar,
+                        uang_diterima,
+                        kembalian,
+                        status_bayar
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                );
+
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    'ssssiiis',
+                    $idPembayaran,
+                    $orderId,
+                    $methodDb,
+                    $transferDb,
+                    $total,
+                    $cashReceivedDb,
+                    $changeDb,
+                    $paymentStatus
+                );
+
+                mysqli_stmt_execute($stmt);
+                mysqli_stmt_close($stmt);
+
+
+                /* SELESAI */
+
+                mysqli_commit($conn);
+
+                lepasKunciPembayaran($conn, $namaKunciPembayaran);
+                $namaKunciPembayaran = null;
+
+                $_SESSION[$cartKey] = [];
+
+                redirectWithMessage(
+                    'antrean_pesanan.php',
+                    'success',
+                    'Pesanan ' . $code . ' berhasil dicatat.'
+                );
+
+            } catch (Throwable $e) {
+
+                mysqli_rollback($conn);
+
+                if (!empty($namaKunciPembayaran)) {
+                    lepasKunciPembayaran($conn, $namaKunciPembayaran);
+                    $namaKunciPembayaran = null;
+                }
+
+                $error = $e->getMessage();
+            }
+        }
+    }
+}
+
+
+/* =========================================
+   PENCARIAN MENU
+========================================= */
+
+$menus = null;
+
+if ($menuQuery !== '') {
+
+    $menuKeyword = '%' . $menuQuery . '%';
+
+    $menuStmt = mysqli_prepare(
+        $conn,
+        "SELECT id_menu, nama_menu, kategori, harga, stok, foto
+         FROM menu
+         WHERE status = 'tersedia'
+         AND stok > 0
+         AND (nama_menu LIKE ? OR kategori LIKE ?)
+         ORDER BY nama_menu
+         LIMIT 30"
+    );
+
+    mysqli_stmt_bind_param(
+        $menuStmt,
+        'ss',
+        $menuKeyword,
+        $menuKeyword
+    );
+
+    mysqli_stmt_execute($menuStmt);
+
+    $menus = mysqli_stmt_get_result($menuStmt);
+}
+
+
+/* =========================================
+   DETAIL MENU TERPILIH
+========================================= */
+
+if ($selectedMenuId !== '') {
+
+    $selectedStmt = mysqli_prepare(
+        $conn,
+        "SELECT id_menu, nama_menu, kategori, deskripsi, harga, stok, foto
+         FROM menu
+         WHERE id_menu = ?
+         AND status = 'tersedia'
+         AND stok > 0
+         LIMIT 1"
+    );
+
+    mysqli_stmt_bind_param(
+        $selectedStmt,
+        's',
+        $selectedMenuId
+    );
+
+    mysqli_stmt_execute($selectedStmt);
+
+    $selectedMenu = mysqli_fetch_assoc(
+        mysqli_stmt_get_result($selectedStmt)
+    );
+
+    mysqli_stmt_close($selectedStmt);
+}
+
+
+/* =========================================
+   HITUNG KERANJANG
+========================================= */
+
+$cartRows = [];
+$total = 0;
+
+foreach ($_SESSION[$cartKey] as $index => $item) {
+
+    $id = (string) $item['id_menu'];
+
+    $stmt = mysqli_prepare(
+        $conn,
+        "SELECT nama_menu, harga
+         FROM menu
+         WHERE id_menu = ?"
+    );
+
+    mysqli_stmt_bind_param($stmt, 's', $id);
+    mysqli_stmt_execute($stmt);
+
+    $menu = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+
+    mysqli_stmt_close($stmt);
+
+    if ($menu) {
+
+        $subtotal = (int)$menu['harga'] * (int)$item['jumlah'];
+
+        $total += $subtotal;
+
+        $cartRows[] = [
+            'index' => $index,
+            'menu' => $menu,
+            'item' => $item,
+            'subtotal' => $subtotal
+        ];
+    }
+}
+
+$cartItemCount = count($cartRows);
+
+/* HITUNG KEMBALIAN UNTUK DITAMPILKAN SETELAH TOMBOL DITEKAN */
+if ($showChange) {
+    $selectedMethod = $_POST['metode'] ?? '';
+
+    if ($selectedMethod !== 'tunai') {
+        $error = 'Perhitungan kembalian hanya tersedia untuk pembayaran tunai.';
+        $showChange = false;
+    } elseif ($cashReceivedForDisplay === '' || !ctype_digit($cashReceivedForDisplay)) {
+        $error = 'Masukkan nominal uang pembeli menggunakan angka yang valid.';
+        $showChange = false;
+    } elseif ((int)$cashReceivedForDisplay < $total) {
+        $error = 'Uang yang diterima belum mencukupi total pembayaran.';
+        $showChange = false;
+    } else {
+        $changeAmount = (int)$cashReceivedForDisplay - $total;
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Transaksi Baru - SEMPAT Coffee</title>
+
+
+    <link rel="stylesheet" href="../css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --coffee-dark: #3e2b20;
+            --coffee: #65452f;
+            --caramel: #a87950;
+            --cream: #f8f4ed;
+            --paper: #fffdf9;
+            --line: #eee3d6;
+            --muted: #927963;
+        }
+
+        body {
+            background: var(--cream);
+            color: var(--coffee-dark);
+            font-family: 'DM Sans', sans-serif;
+        }
+
+        .admin-main {
+            min-width: 0;
+            padding: 34px;
+        }
+
+        .page-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .page-heading h1 {
+            margin: 6px 0 7px;
+            color: var(--coffee-dark);
+            font-family: 'Playfair Display', serif;
+            font-size: 30px;
+        }
+
+        .page-heading p,
+        .muted {
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        .eyebrow {
+            color: var(--caramel);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.8px;
+        }
+
+        .transaction-container {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.9fr);
+            align-items: start;
+            gap: 22px;
+        }
+
+        .transaction-container > div {
+            display: grid;
+            gap: 22px;
+            min-width: 0;
+        }
+
+        .panel {
+            padding: 24px;
+            border: 1px solid var(--line);
+            border-radius: 15px;
+            background: var(--paper);
+            box-shadow: 0 5px 18px #4c311e08;
+        }
+
+        .panel h2 {
+            margin: 0 0 8px;
+            color: var(--coffee-dark);
+            font-family: 'Playfair Display', serif;
+            font-size: 21px;
+        }
+
+        .cashier-section-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .cashier-section-heading h2 {
+            margin: 5px 0;
+        }
+
+        .cashier-search-form,
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin: 18px 0;
+        }
+
+        .form-control {
+            width: 100%;
+            min-width: 0;
+            padding: 12px 14px;
+            border: 1px solid #e5d8c9;
+            border-radius: 9px;
+            background: #fff;
+            color: var(--coffee-dark);
+            font: 14px 'DM Sans', sans-serif;
+            outline: none;
+        }
+
+        .form-control:focus {
+            border-color: var(--caramel);
+            box-shadow: 0 0 0 3px #a8795018;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 11px 17px;
+            border: 0;
+            border-radius: 9px;
+            font: 600 13px 'DM Sans', sans-serif;
+            text-decoration: none;
+            cursor: pointer;
+            transition: 0.2s ease;
+        }
+
+        .btn-dark {
+            flex-shrink: 0;
+            background: var(--coffee-dark);
+            color: #fff;
+        }
+
+        .btn-dark:hover {
+            background: var(--coffee);
+        }
+
+        .btn-primary {
+            background: var(--caramel);
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            background: #91633f;
+        }
+
+        .btn-block {
+            width: 100%;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .cashier-result-label {
+            margin: 17px 0 12px;
+            font-size: 13px;
+        }
+
+        .cashier-product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+            gap: 13px;
+            margin-top: 15px;
+        }
+
+        .cashier-product-card {
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: #fff;
+            color: var(--coffee-dark);
+            text-decoration: none;
+            transition: 0.2s ease;
+        }
+
+        .cashier-product-card:hover,
+        .cashier-product-card.active {
+            border-color: var(--caramel);
+            box-shadow: 0 5px 15px #4c311e12;
+            transform: translateY(-2px);
+        }
+
+        .cashier-product-image {
+            height: 115px;
+            overflow: hidden;
+            background: #f1e8dc;
+        }
+
+        .cashier-product-image img,
+        .cashier-detail-image img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .cashier-product-name {
+            padding: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.45;
+        }
+
+        .cashier-no-image {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #ead8c4, #f7eee3);
+            color: var(--coffee);
+            font-family: 'Playfair Display', serif;
+            font-size: 18px;
+        }
+
+        .cashier-no-image small {
+            margin-top: 3px;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 10px;
+            letter-spacing: 1px;
+        }
+
+        .cashier-empty-menu,
+        .cashier-cart-empty {
+            padding: 30px 18px;
+            border: 1px dashed #ddcbb8;
+            border-radius: 11px;
+            background: #fcf8f2;
+            color: var(--muted);
+            text-align: center;
+            font-size: 13px;
+        }
+
+        .cashier-detail-card {
+            margin-top: 23px;
+            padding: 20px;
+            border: 1px solid #e8d7c5;
+            border-radius: 13px;
+            background: #fcf8f2;
+        }
+
+        .cashier-detail-header h3 {
+            margin-top: 7px;
+            color: var(--coffee-dark);
+            font-family: 'Playfair Display', serif;
+            font-size: 20px;
+        }
+
+        .cashier-detail-content {
+            display: grid;
+            grid-template-columns: 130px 1fr;
+            gap: 18px;
+            margin: 18px 0;
+        }
+
+        .cashier-detail-image {
+            height: 130px;
+            overflow: hidden;
+            border-radius: 10px;
+            background: #f1e8dc;
+        }
+
+        .cashier-detail-info h2 {
+            margin: 5px 0;
+            color: var(--caramel);
+            font-family: 'DM Sans', sans-serif;
+            font-size: 21px;
+        }
+
+        .cashier-detail-info p {
+            margin-top: 8px;
+            font-size: 12px;
+        }
+
+        .cashier-detail-form {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 15px;
+        }
+
+        .form-group {
+            min-width: 0;
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #654b38;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .cashier-option-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .cashier-option-list label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 10px;
+            margin: 0;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: white;
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .cashier-option-list input {
+            accent-color: var(--caramel);
+        }
+
+        .cashier-detail-form .btn-block {
+            grid-column: 1 / -1;
+        }
+
+        .member-pick-list {
+            display: grid;
+            gap: 8px;
+            margin: 14px 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .member-pick-list li {
+            padding: 12px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            background: #fff;
+        }
+
+        .member-pick-list label {
+            display: block;
+            color: var(--coffee-dark);
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .member-pick-list input {
+            margin-right: 7px;
+            accent-color: var(--caramel);
+        }
+
+        .member-pick-list small {
+            display: inline-block;
+            margin: 5px 0 0 23px;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .cashier-cart-count {
+            padding: 7px 11px;
+            border-radius: 20px;
+            background: #f3e7d9;
+            color: var(--coffee);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .cashier-cart-list {
+            display: grid;
+            gap: 15px;
+        }
+
+        .cashier-cart-item {
+            position: relative;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 12px;
+            padding: 15px 0;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .cashier-cart-info h3 {
+            margin-bottom: 5px;
+            color: var(--coffee-dark);
+            font-size: 14px;
+        }
+
+        .cashier-cart-info p,
+        .cashier-unit-price {
+            display: block;
+            margin-top: 5px;
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .cashier-cart-controls {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            align-self: start;
+        }
+
+        .cashier-qty-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border: 1px solid #e5d8c9;
+            border-radius: 7px;
+            background: white;
+            color: var(--coffee);
+            font-size: 17px;
+            cursor: pointer;
+        }
+
+        .cashier-qty-number {
+            min-width: 15px;
+            color: var(--coffee-dark);
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .cashier-cart-subtotal {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .cashier-cart-subtotal strong {
+            color: var(--coffee-dark);
+        }
+
+        .cashier-cart-remove {
+            grid-column: 1 / -1;
+            text-align: right;
+        }
+
+        .cashier-cart-remove button {
+            padding: 5px 0;
+            border: 0;
+            background: transparent;
+            color: #a33d32;
+            font: 600 11px 'DM Sans', sans-serif;
+            cursor: pointer;
+        }
+
+        .cashier-cart-total {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 18px;
+            margin-top: 17px;
+            border-top: 1px dashed #ddcbb8;
+            color: var(--coffee-dark);
+            font-size: 13px;
+        }
+
+        .cashier-cart-total strong {
+            color: var(--caramel);
+            font-size: 19px;
+        }
+
+        .notice {
+            padding: 13px 15px;
+            margin: 15px 0;
+            border: 1px solid #ead9c6;
+            border-radius: 9px;
+            background: #fcf6ed;
+            color: #765a43;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .notice strong {
+            display: block;
+            margin: 5px 0;
+            color: var(--coffee-dark);
+            font-size: 17px;
+        }
+
+        .notice p {
+            margin-top: 7px;
+        }
+
+        .alert-error {
+            padding: 13px 16px;
+            margin-bottom: 20px;
+            border: 1px solid #edc9c2;
+            border-radius: 9px;
+            background: #fff1ee;
+            color: #a33d32;
+            font-size: 13px;
+        }
+
+        @media (max-width: 1100px) {
+            .transaction-container {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        @media (max-width: 700px) {
+            .admin-main {
+                padding: 22px 16px;
+            }
+
+            .panel {
+                padding: 18px;
+            }
+
+            .page-heading h1 {
+                font-size: 25px;
+            }
+
+            .cashier-detail-content {
+                grid-template-columns: 100px 1fr;
+            }
+
+            .cashier-detail-image {
+                height: 100px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .cashier-search-form,
+            .search-box {
+                flex-direction: column;
+            }
+
+            .cashier-detail-form {
+                grid-template-columns: 1fr;
+                gap: 0;
+            }
+
+            .cashier-product-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .cashier-cart-item {
+                grid-template-columns: 1fr;
+            }
+
+            .cashier-cart-controls {
+                justify-self: start;
+            }
+        }
+
+
+        /* Perapian layout dan form transaksi */
+        .admin-layout {
+            display: flex;
+            min-height: 100vh;
+            align-items: stretch;
+        }
+
+        .cashier-sidebar,
+        .admin-sidebar,
+        .sidebar {
+            flex: 0 0 245px;
+            width: 245px;
+            min-height: 100vh;
+            box-sizing: border-box;
+            padding: 25px 18px;
+            background: #3e2b20;
+            color: #fffaf4;
+        }
+
+        .cashier-sidebar a,
+        .admin-sidebar a,
+        .sidebar a {
+            display: block;
+            padding: 11px 13px;
+            margin: 5px 0;
+            border-radius: 8px;
+            color: #f8eee3;
+            text-decoration: none;
+            font-size: 13px;
+        }
+
+        .cashier-sidebar a:hover,
+        .admin-sidebar a:hover,
+        .sidebar a:hover {
+            background: #65452f;
+        }
+
+        .admin-main {
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+        }
+
+        .transaction-container {
+            width: 100%;
+            grid-template-columns: minmax(0, 1.35fr) minmax(360px, .9fr);
+        }
+
+        .transaction-container > div {
+            min-width: 0;
+        }
+
+        .panel {
+            box-sizing: border-box;
+        }
+
+        .form-control {
+            box-sizing: border-box;
+            min-height: 43px;
+        }
+
+        .customer-type-options,
+        .payment-method-options,
+        .payment-channel-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .customer-type-options label,
+        .payment-method-options label,
+        .payment-channel-options label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 11px 14px;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            background: #fff;
+            color: var(--coffee-dark);
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .customer-type-options input,
+        .payment-method-options input,
+        .payment-channel-options input,
+        .payment-confirm-check input {
+            accent-color: var(--caramel);
+        }
+
+        .member-search-area,
+        .non-member-name,
+        .noncash-payment-area,
+        .cash-payment-area,
+        .qris-confirmation {
+            display: none;
+        }
+
+        /* CSS :has() membuat bagian yang sesuai pilihan terlihat tanpa JavaScript. */
+        .panel:has(input[name="jenis_pelanggan"][value="member"]:checked) .member-search-area {
+            display: block;
+        }
+
+        .panel:has(input[name="jenis_pelanggan"][value="non_member"]:checked) .non-member-name {
+            display: block;
+        }
+
+        .panel:has(input[name="metode"][value="tunai"]:checked) .cash-payment-area {
+            display: block;
+        }
+
+        .panel:has(input[name="metode"][value="non_tunai"]:checked) .noncash-payment-area {
+            display: block;
+        }
+
+        .noncash-payment-area:has(input[name="jenis_transfer"]:checked) .qris-confirmation {
+            display: block;
+        }
+
+        .cash-payment-area button[name="action"][value="calculate_change"] {
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        .change-result {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-top: 12px;
+            border-color: #b9d8bd;
+            background: #f1f8f1;
+        }
+
+        .change-result strong {
+            color: #28643a;
+            font-size: 22px;
+        }
+
+        .member-search-form {
+            margin: 10px 0;
+        }
+
+        .member-result-title {
+            margin: 10px 0;
+        }
+
+        .member-pick-list li label {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .member-pick-list li span {
+            display: block;
+        }
+
+        .member-pick-list small {
+            display: block;
+            margin: 5px 0 0;
+        }
+
+        .qris-confirmation {
+            padding: 14px;
+            margin-top: 14px;
+            border: 1px dashed #ddcbb8;
+            border-radius: 10px;
+            background: #fcf8f2;
+        }
+
+        .qris-confirmation img {
+            display: block;
+            width: min(100%, 220px);
+            height: auto;
+            margin: 12px auto;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: #fff;
+            object-fit: contain;
+        }
+
+        .payment-confirm-check {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            color: var(--coffee-dark);
+            font-size: 12px;
+            line-height: 1.5;
+            cursor: pointer;
+        }
+
+        @media (max-width: 1100px) {
+            .transaction-container {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<div class="admin-layout">
+
+    <?php renderCashierSidebar('transaksi_baru.php'); ?>
+
+    <main class="admin-main">
+
+        <div class="page-heading">
+
+            <div>
+                <span class="eyebrow">KASIR</span>
+                <h1>Transaksi Baru</h1>
+                <p>Catat pesanan pelanggan dengan mudah.</p>
+            </div>
+
+        </div>
+
+
+        <?php showFlash(); ?>
+
+        <?php if ($error): ?>
+            <div class="alert-error">
+                <?= e($error); ?>
+            </div>
+        <?php endif; ?>
+
+
+        <div class="transaction-container">
+
+            <!-- KOLOM KIRI -->
+
+            <div>
+
+                <!-- PILIH MENU -->
+
+                <section class="panel cashier-product-panel">
+
+                    <div class="cashier-section-heading">
+
+                        <div>
+                            <span class="eyebrow">MENU SEMPAT</span>
+                            <h2>Pilih Menu</h2>
+                            <p class="muted">
+                                Cari dan pilih menu untuk pesanan pelanggan.
+                            </p>
+                        </div>
+
+                    </div>
+
+
+                    <form method="GET" class="cashier-search-form">
+
+                        <input
+                            type="search"
+                            name="cari_menu"
+                            class="form-control"
+                            value="<?= e($menuQuery); ?>"
+                            placeholder="Cari nama menu atau kategori..."
+                            required
+                        >
+
+                        <button type="submit" class="btn btn-dark">
+                            Cari Menu
+                        </button>
+
+                    </form>
+
+
+                    <?php if ($menuQuery === ''): ?>
+
+                        <div class="cashier-empty-menu">
+
+                            <p>
+                                Cari nama menu terlebih dahulu.
+                            </p>
+
+                        </div>
+
+                    <?php elseif ($menus && mysqli_num_rows($menus) > 0): ?>
+
+                        <p class="muted cashier-result-label">
+
+                            Hasil pencarian untuk
+                            <strong><?= e($menuQuery); ?></strong>
+
+                        </p>
+
+
+                        <div class="cashier-product-grid">
+
+                            <?php while ($m = mysqli_fetch_assoc($menus)): ?>
+
+                                <?php
+                                $foto = trim($m['foto'] ?? '');
+
+                                if ($foto !== '' && !preg_match('#^https?://#i', $foto)) {
+                                    $foto = ltrim($foto, '/');
+
+                                    if (
+                                        strpos($foto, '/') === false &&
+                                        strpos($foto, '../') !== 0
+                                    ) {
+                                        $foto = '../assets/image/' . $foto;
+                                    } else {
+                                        $foto = '../' . ltrim(
+                                            preg_replace('#^(\.\./)+#', '', $foto),
+                                            '/'
+                                        );
+                                    }
+                                }
+                                ?>
+
+                                <a
+                                    href="transaksi_baru.php?cari_menu=<?= urlencode($menuQuery); ?>&cari_member=<?= urlencode($memberQuery); ?>&pilih_menu=<?= e($m['id_menu']); ?>"
+                                    class="cashier-product-card <?= $selectedMenuId === (string) $m['id_menu'] ? 'active' : ''; ?>"
+                                >
+
+                                    <div class="cashier-product-image">
+
+                                        <?php if ($foto !== ''): ?>
+
+                                            <img
+                                                src="<?= e($foto); ?>"
+                                                alt="<?= e($m['nama_menu']); ?>"
+                                            >
+
+                                        <?php else: ?>
+
+                                            <div class="cashier-no-image">
+                                                <span>SEMPAT</span>
+                                                <small>Coffee</small>
+                                            </div>
+
+                                        <?php endif; ?>
+
+                                    </div>
+
+                                    <div class="cashier-product-name">
+
+                                        <?= e($m['nama_menu']); ?>
+
+                                    </div>
+
+                                </a>
+
+                            <?php endwhile; ?>
+
+                        </div>
+
+                    <?php else: ?>
+
+                        <div class="cashier-empty-menu">
+
+                            <p>
+                                Menu tidak ditemukan atau stok sedang habis.
+                            </p>
+
+                        </div>
+
+                    <?php endif; ?>
+
+
+                    <!-- DETAIL MENU -->
+
+                    <?php if ($selectedMenu): ?>
+
+                        <?php
+                        $detailFoto = trim($selectedMenu['foto'] ?? '');
+
+                        if ($detailFoto !== '' && !preg_match('#^https?://#i', $detailFoto)) {
+                            $detailFoto = ltrim($detailFoto, '/');
+
+                            if (
+                                strpos($detailFoto, '/') === false &&
+                                strpos($detailFoto, '../') !== 0
+                            ) {
+                                $detailFoto = '../assets/image/' . $detailFoto;
+                            } else {
+                                $detailFoto = '../' . ltrim(
+                                    preg_replace('#^(\.\./)+#', '', $detailFoto),
+                                    '/'
+                                );
+                            }
+                        }
+                        ?>
+
+                        <div class="cashier-detail-card">
+
+                            <div class="cashier-detail-header">
+
+                                <span class="eyebrow">
+                                    DETAIL PESANAN
+                                </span>
+
+                                <h3>
+                                    <?= e($selectedMenu['nama_menu']); ?>
+                                </h3>
+
+                            </div>
+
+
+                            <div class="cashier-detail-content">
+
+                                <div class="cashier-detail-image">
+
+                                    <?php if ($detailFoto !== ''): ?>
+
+                                        <img
+                                            src="<?= e($detailFoto); ?>"
+                                            alt="<?= e($selectedMenu['nama_menu']); ?>"
+                                        >
+
+                                    <?php else: ?>
+
+                                        <div class="cashier-no-image">
+                                            <span>SEMPAT</span>
+                                            <small>Coffee</small>
+                                        </div>
+
+                                    <?php endif; ?>
+
+                                </div>
+
+
+                                <div class="cashier-detail-info">
+
+                                    <span class="muted">
+                                        Harga satuan
+                                    </span>
+
+                                    <h2>
+                                        <?= rupiah($selectedMenu['harga']); ?>
+                                    </h2>
+
+                                    <p class="muted">
+                                        Stok tersedia:
+                                        <?= (int)$selectedMenu['stok']; ?>
+                                    </p>
+
+                                    <?php if (!empty($selectedMenu['deskripsi'])): ?>
+
+                                        <p>
+                                            <?= e($selectedMenu['deskripsi']); ?>
+                                        </p>
+
+                                    <?php endif; ?>
+
+                                </div>
+
+                            </div>
+
+
+                            <form method="POST" class="cashier-detail-form">
+
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="<?= e(csrfToken()); ?>"
+                                >
+
+                                <input
+                                    type="hidden"
+                                    name="action"
+                                    value="add"
+                                >
+
+                                <input
+                                    type="hidden"
+                                    name="id_menu"
+                                    value="<?= e($selectedMenu['id_menu']); ?>"
+                                >
+
+                                <input
+                                    type="hidden"
+                                    name="cari_menu"
+                                    value="<?= e($menuQuery); ?>"
+                                >
+
+
+                                <div class="form-group">
+
+                                    <label>Ukuran</label>
+
+                                    <div class="cashier-option-list">
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="ukuran"
+                                                value="regular"
+                                                checked
+                                            >
+                                            Regular
+                                        </label>
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="ukuran"
+                                                value="large"
+                                            >
+                                            Large
+                                        </label>
+
+                                    </div>
+
+                                </div>
+
+
+                                <div class="form-group">
+
+                                    <label>Level Gula</label>
+
+                                    <div class="cashier-option-list">
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_gula"
+                                                value="normal"
+                                                checked
+                                            >
+                                            Normal
+                                        </label>
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_gula"
+                                                value="less_sugar"
+                                            >
+                                            Less Sugar
+                                        </label>
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_gula"
+                                                value="no_sugar"
+                                            >
+                                            No Sugar
+                                        </label>
+
+                                    </div>
+
+                                </div>
+
+
+                                <div class="form-group">
+
+                                    <label>Level Es</label>
+
+                                    <div class="cashier-option-list">
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_es"
+                                                value="normal"
+                                                checked
+                                            >
+                                            Normal
+                                        </label>
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_es"
+                                                value="less_ice"
+                                            >
+                                            Less Ice
+                                        </label>
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_es"
+                                                value="no_ice"
+                                            >
+                                            No Ice
+                                        </label>
+
+                                        <label>
+                                            <input
+                                                type="radio"
+                                                name="level_es"
+                                                value="hot"
+                                            >
+                                            Hot
+                                        </label>
+
+                                    </div>
+
+                                </div>
+
+
+                                <div class="form-group">
+
+                                    <label>Jumlah Pesanan</label>
+
+                                    <input
+                                        type="number"
+                                        name="jumlah"
+                                        class="form-control"
+                                        min="1"
+                                        max="<?= (int)$selectedMenu['stok']; ?>"
+                                        value="1"
+                                        required
+                                    >
+
+                                </div>
+
+
+                                <div class="form-group">
+
+                                    <label>Catatan</label>
+
+                                    <input
+                                        type="text"
+                                        name="catatan"
+                                        class="form-control"
+                                        maxlength="255"
+                                        placeholder="Contoh: gula dipisah"
+                                    >
+
+                                </div>
+
+
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-block"
+                                >
+                                    + Tambahkan ke Keranjang
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    <?php elseif ($selectedMenuId !== ''): ?>
+
+                        <div class="alert-error">
+                            Menu tidak tersedia atau stoknya habis.
+                        </div>
+
+                    <?php endif; ?>
+
+                </section>
+
+
+                <!-- KERANJANG -->
+
+                <section class="panel cashier-cart-panel">
+
+                    <div class="cashier-section-heading">
+
+                        <div>
+                            <span class="eyebrow">PESANAN PELANGGAN</span>
+                            <h2>Keranjang</h2>
+                        </div>
+
+                        <span class="cashier-cart-count">
+                            <?= $cartItemCount; ?> item
+                        </span>
+
+                    </div>
+
+
+                    <?php if (!$cartRows): ?>
+
+                        <div class="cashier-cart-empty">
+
+                            <h3>Keranjang masih kosong</h3>
+
+                            <p class="muted">
+                                Menu yang dipilih akan muncul di sini.
+                            </p>
+
+                        </div>
+
+                    <?php else: ?>
+
+                        <div class="cashier-cart-list">
+
+                            <?php foreach ($cartRows as $row): ?>
+
+                                <div class="cashier-cart-item">
+
+                                    <div class="cashier-cart-info">
+
+                                        <h3>
+                                            <?= e($row['menu']['nama_menu']); ?>
+                                        </h3>
+
+                                        <p class="muted">
+                                            <?= ucfirst(e($row['item']['ukuran'])); ?>
+                                            · <?= e($row['item']['level_gula']); ?>
+                                            · <?= e($row['item']['level_es']); ?>
+                                        </p>
+
+                                        <span class="cashier-unit-price">
+                                            <?= rupiah($row['menu']['harga']); ?>
+                                            / item
+                                        </span>
+
+                                        <?php if (!empty($row['item']['catatan'])): ?>
+
+                                            <p class="muted">
+                                                Catatan:
+                                                <?= e($row['item']['catatan']); ?>
+                                            </p>
+
+                                        <?php endif; ?>
+
+                                    </div>
+
+
+                                    <div class="cashier-cart-controls">
+
+                                        <form method="POST">
+
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= e(csrfToken()); ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="update_qty"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="index"
+                                                value="<?= (int)$row['index']; ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="jumlah_baru"
+                                                value="<?= (int)$row['item']['jumlah'] - 1; ?>"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="cashier-qty-btn"
+                                            >
+                                                −
+                                            </button>
+
+                                        </form>
+
+
+                                        <strong class="cashier-qty-number">
+                                            <?= (int)$row['item']['jumlah']; ?>
+                                        </strong>
+
+
+                                        <form method="POST">
+
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= e(csrfToken()); ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="update_qty"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="index"
+                                                value="<?= (int)$row['index']; ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="jumlah_baru"
+                                                value="<?= (int)$row['item']['jumlah'] + 1; ?>"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="cashier-qty-btn"
+                                            >
+                                                +
+                                            </button>
+
+                                        </form>
+
+                                    </div>
+
+
+                                    <div class="cashier-cart-subtotal">
+
+                                        <span>Subtotal</span>
+
+                                        <strong>
+                                            <?= rupiah($row['subtotal']); ?>
+                                        </strong>
+
+                                    </div>
+
+
+                                    <form method="POST" class="cashier-cart-remove">
+
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="<?= e(csrfToken()); ?>"
+                                        >
+
+                                        <input
+                                            type="hidden"
+                                            name="action"
+                                            value="remove"
+                                        >
+
+                                        <input
+                                            type="hidden"
+                                            name="index"
+                                            value="<?= (int)$row['index']; ?>"
+                                        >
+
+                                        <button type="submit">
+                                            Hapus
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                            <?php endforeach; ?>
+
+                        </div>
+
+
+                        <div class="cashier-cart-total">
+
+                            <span>Subtotal Pesanan</span>
+
+                            <strong>
+                                <?= rupiah($total); ?>
+                            </strong>
+
+                        </div>
+
+                    <?php endif; ?>
+
+                </section>
+
+
+
+            </div>
+
+
+            <!-- KOLOM KANAN -->
+
+            <div>
+
+                <!-- CHECKOUT -->
+
+                <section class="panel">
+
+                    <h2>Simpan Transaksi</h2>
+
+                        <div class="member-search-area">
+                            <label for="memberSearch">Cari Member</label>
+                            <form method="GET" class="cashier-search-form member-search-form">
+                                <input type="hidden" name="cari_menu" value="<?= e($menuQuery); ?>">
+                                <input type="hidden" name="pilih_menu" value="<?= e($selectedMenuId); ?>">
+                                <input type="hidden" name="jenis_pelanggan" value="member">
+                                <input
+                                    class="form-control"
+                                    type="search"
+                                    id="memberSearch"
+                                    name="cari_member"
+                                    value="<?= e($memberQuery); ?>"
+                                    placeholder="Cari nama, email, atau nomor HP member..."
+                                >
+                                <button type="submit" class="btn btn-dark">Cari</button>
+                            </form>
+
+                            <?php if ($memberQuery !== ''): ?>
+                                <?php if ($memberResults): ?>
+                                    <p class="muted member-result-title">Hasil pencarian member:</p>
+                                    <ul class="member-pick-list">
+                                        <?php foreach ($memberResults as $member): ?>
+                                            <li>
+                                                <label>
+                                                    <input
+                                                        type="radio"
+                                                        name="id_user"
+                                                        form="cashierCheckoutForm"
+                                                        value="<?= (int)$member['id_user']; ?>"
+                                                    >
+                                                    <span>
+                                                        <strong><?= e($member['nama']); ?></strong>
+                                                        <small><?= e($member['email']); ?> · <?= e($member['no_hp'] ?? '-'); ?></small>
+                                                    </span>
+                                                </label>
+                                            </li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                <?php else: ?>
+                                    <p class="muted">Member tidak ditemukan.</p>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+
+
+                    <form method="POST" id="cashierCheckoutForm">
+
+                        <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="<?= e(csrfToken()); ?>"
+                        >
+
+
+                        <div class="form-group">
+                            <label>Jenis Pelanggan</label>
+                            <div class="customer-type-options">
+                                <label>
+                                    <input type="radio" name="jenis_pelanggan" value="member" required <?= ($customerKindQuery === 'member' || $memberQuery !== '') ? 'checked' : ''; ?>>
+                                    Member
+                                </label>
+                                <label>
+                                    <input type="radio" name="jenis_pelanggan" value="non_member" required <?= $customerKindQuery === 'non_member' ? 'checked' : ''; ?>>
+                                    Non-member
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="non-member-name form-group">
+                            <label>Nama Non-member</label>
+                            <input
+                                class="form-control"
+                                name="nama_pemesan"
+                                maxlength="100"
+                                placeholder="Nama pelanggan"
+                            >
+                        </div>
+
+
+                        <div class="form-group">
+
+                            <label>Tipe Pesanan</label>
+
+                            <select
+                                class="form-control"
+                                name="tipe_pesanan"
+                                required
+                            >
+
+                                <option value="pickup">Pickup</option>
+
+                                <option value="dine_in">Dine-in</option>
+
+                            </select>
+
+                        </div>
+
+
+                        <div class="form-group">
+                            <label>Metode Pembayaran</label>
+                            <div class="payment-method-options">
+                                <label>
+                                    <input type="radio" name="metode" value="tunai" required <?= (($_POST['metode'] ?? 'tunai') === 'tunai') ? 'checked' : ''; ?>>
+                                    Tunai
+                                </label>
+                                <label>
+                                    <input type="radio" name="metode" value="non_tunai" required <?= (($_POST['metode'] ?? '') === 'non_tunai') ? 'checked' : ''; ?>>
+                                    Non-tunai
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="noncash-payment-area form-group">
+                            <label>Pembayaran Melalui</label>
+                            <div class="payment-channel-options">
+                                <label>
+                                    <input type="radio" name="jenis_transfer" value="qris" <?= (($_POST['jenis_transfer'] ?? '') === 'qris') ? 'checked' : ''; ?>>
+                                    QRIS
+                                </label>
+                            </div>
+
+                            <div class="qris-confirmation">
+                                <p class="muted">
+                                    Tunjukkan QR dummy berikut sebagai panduan pembayaran.
+                                </p>
+
+                                <img
+                                    src="../assets/image/qrisbayar.png"
+                                    alt="QRIS dummy SEMPAT Coffee"
+                                >
+
+                                <label class="payment-confirm-check">
+                                    <input
+                                        type="checkbox"
+                                        name="pembayaran_diterima"
+                                        value="1"
+                                        <?= isset($_POST['pembayaran_diterima']) ? 'checked' : ''; ?>
+                                    >
+                                    Pembayaran sudah diterima dan diperiksa.
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="notice">
+
+                            Total pembayaran:
+
+                            <strong>
+                                <?= rupiah($total); ?>
+                            </strong>
+                        
+                        </div>
+
+                        <div class="notice">
+
+                            <p>
+                                Untuk pembayaran tunai, masukkan nominal uang yang diterima.
+                                Tekan tombol Hitung Kembalian untuk melihat nominal kembalian sebelum menyimpan transaksi.
+                            </p>
+
+                        </div>
+
+
+                        <div class="cash-payment-area form-group">
+                            <label>Uang Diterima dari Pembeli</label>
+                            <input
+                                class="form-control"
+                                type="number"
+                                name="uang_diterima"
+                                min="0"
+                                step="1"
+                                placeholder="Masukkan nominal uang pembeli"
+                                value="<?= e($cashReceivedForDisplay); ?>"
+                            >
+                            <button class="btn btn-dark" type="submit" name="action" value="calculate_change">Hitung Kembalian</button>
+
+                            <?php if ($showChange && $changeAmount !== null): ?>
+                                <div class="notice change-result">
+                                    <span>Kembalian</span>
+                                    <strong><?= rupiah($changeAmount); ?></strong>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+
+
+                        <div class="notice">
+
+                            Untuk pembayaran non-tunai, pilih kanal pembayaran,
+                            periksa dana yang diterima, lalu centang konfirmasi pembayaran.
+
+                        </div>
+
+
+                        <button
+                            class="btn btn-primary btn-block"
+                            type="submit"
+                            name="action"
+                            value="checkout"
+                            <?= !$cartRows ? 'disabled' : ''; ?>
+                        >
+                            Simpan dan Proses Pesanan ❤️
+                        </button>
+
+                    </form>
+
+                </section>
+
+            </div>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>
