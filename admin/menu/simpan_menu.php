@@ -2,7 +2,7 @@
 <?php
 require '../../config/koneksi.php';
 require '../../config/cek_akses.php';
-require '../../config/id_menu.php';
+require '../../config/functions.php';
 
 wajibLogin(['admin']);
 

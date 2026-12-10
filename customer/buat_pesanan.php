@@ -133,6 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($error === '') {
             mysqli_begin_transaction($conn);
+            $namaKunciPembayaran = null;
+
             try {
                 $quantities = [];
                 foreach ($_SESSION[$cartKey] as $item) {
@@ -179,16 +181,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $jenisDb = $metodePilihan === 'tunai' ? null : $jenisTransfer;
                 $statusPesanan = 'menunggu_pembayaran';
                 $statusBayar = 'menunggu';
-                $batasWaktu = null;
 
                 $stmt = mysqli_prepare($conn,
                     "INSERT INTO pesanan
                      (id_pesanan, id_user, nama_pemesan, tipe_pesanan,
-                      total_harga, batas_waktu, status_pesanan)
+                      total_harga, status_pesanan)
                      VALUES (?, ?, ?, ?, ?, ?, ?)");
                 mysqli_stmt_bind_param($stmt, 'ssssiss',
                     $idPesanan, $idUser, $namaPemesan, $tipePesanan,
-                    $total, $batasWaktu, $statusPesanan);
+                    $total, $statusPesanan);
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
 
@@ -225,24 +226,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     mysqli_stmt_close($stmt);
                 }
 
+                // Buat ID pembayaran berformat T/N + tanggal + nomor urut harian.
+                $hasilIDPembayaran = buatIdPembayaran($conn, $metodeDb);
+                $idPembayaran = $hasilIDPembayaran['id'];
+                $namaKunciPembayaran = $hasilIDPembayaran['lock'];
+
                 $nullInt = null;
                 $stmt = mysqli_prepare($conn,
                     "INSERT INTO pembayaran
-                     (id_pesanan, metode, jenis, jumlah_bayar, uang_diterima,
-                      kembalian, status_bayar, bukti_pembayaran)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                mysqli_stmt_bind_param($stmt, 'sssiiiss',
-                    $idPesanan, $metodeDb, $jenisDb, $total,
+                     (id_pembayaran, id_pesanan, metode, jenis, jumlah_bayar,
+                      uang_diterima, kembalian, status_bayar, bukti_pembayaran)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                mysqli_stmt_bind_param($stmt, 'ssssiiiss',
+                    $idPembayaran, $idPesanan, $metodeDb, $jenisDb, $total,
                     $nullInt, $nullInt, $statusBayar, $proofPath);
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
 
                 mysqli_commit($conn);
+
+                if ($namaKunciPembayaran !== null) {
+                    lepasKunciPembayaran($conn, $namaKunciPembayaran);
+                    $namaKunciPembayaran = null;
+                }
+
                 $_SESSION[$cartKey] = [];
                 redirectWithMessage('cust_dashboard.php', 'success',
                     'Pesanan ' . $idPesanan . ' berhasil dikirim dan menunggu konfirmasi kasir.');
             } catch (Throwable $e) {
                 mysqli_rollback($conn);
+
+                if ($namaKunciPembayaran !== null) {
+                    lepasKunciPembayaran($conn, $namaKunciPembayaran);
+                    $namaKunciPembayaran = null;
+                }
+
                 if ($uploadedAbsolutePath && file_exists($uploadedAbsolutePath)) {
                     unlink($uploadedAbsolutePath);
                 }
@@ -440,7 +458,7 @@ body{background:#f8f4ed;color:#3e2b20;font-family:'DM Sans',sans-serif}
                         <label>Jenis Non-tunai (jika dipilih)</label>
                         <select class="form-control" name="jenis_transfer">
                             <option value="">Pilih kanal pembayaran</option>
-                            <option value="qris">QRIS</option><option value="bank">Transfer Bank</option><option value="e_wallet">E-Wallet</option>
+                            <option value="qris">QRIS</option>
                         </select>
                     </div>
                     <div class="form-group">

@@ -1,4 +1,3 @@
-
 <?php
 require '../config/koneksi.php';
 require '../config/cek_akses.php';
@@ -303,7 +302,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($error === '' && $kind === 'member') {
 
-            $userId = (int)($_POST['id_user'] ?? 0);
+            $userId = trim($_POST['id_user'] ?? '');
 
             $stmt = mysqli_prepare(
                 $conn,
@@ -314,7 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  LIMIT 1"
             );
 
-            mysqli_stmt_bind_param($stmt, 'i', $userId);
+            mysqli_stmt_bind_param($stmt, 's', $userId);
             mysqli_stmt_execute($stmt);
 
             $member = mysqli_fetch_assoc(
@@ -343,6 +342,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($error === '') {
 
             mysqli_begin_transaction($conn);
+            $namaKunciPembayaran = null;
 
             try {
 
@@ -442,8 +442,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $code = 'SP-' . date('ymd') . '-' .
                     strtoupper(bin2hex(random_bytes(3)));
 
-                $deadline = null;
-
                 $orderStatus = 'diproses';
                 $paymentStatus = 'diterima';
 
@@ -458,34 +456,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $conn,
                     "INSERT INTO pesanan
                     (
-                        kode_pesanan,
+                        id_pesanan,
                         id_user,
                         nama_pemesan,
                         tipe_pesanan,
                         total_harga,
-                        batas_waktu,
                         status_pesanan
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'sississ',
+                    'ssssis',
                     $code,
                     $userId,
                     $customerName,
                     $orderType,
                     $total,
-                    $deadline,
                     $orderStatus
                 );
 
                 mysqli_stmt_execute($stmt);
-
-                $orderId = mysqli_insert_id($conn);
-
                 mysqli_stmt_close($stmt);
+
+                // id_pesanan bertipe VARCHAR, jadi gunakan kode pesanan langsung.
+                $orderId = $code;
 
 
                 /* INSERT DETAIL PESANAN */
@@ -520,7 +516,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     mysqli_stmt_bind_param(
                         $stmt,
-                        'isssssii',
+                        'ssssssii',
                         $orderId,
                         $id,
                         $size,
@@ -585,6 +581,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 /* INSERT PEMBAYARAN */
 
+                // Buat ID pembayaran dengan nomor urut gabungan tunai/non-tunai.
+                $hasilIDPembayaran = buatIdPembayaran($conn, $methodDb);
+                $idPembayaran = $hasilIDPembayaran['id'];
+                $namaKunciPembayaran = $hasilIDPembayaran['lock'];
+
                 $cashReceivedDb = $method === 'tunai'
                     ? $cashReceived
                     : null;
@@ -597,6 +598,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $conn,
                     "INSERT INTO pembayaran
                     (
+                        id_pembayaran,
                         id_pesanan,
                         metode,
                         jenis,
@@ -605,12 +607,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         kembalian,
                         status_bayar
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'issiiis',
+                    'ssssiiis',
+                    $idPembayaran,
                     $orderId,
                     $methodDb,
                     $transferDb,
@@ -628,6 +631,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 mysqli_commit($conn);
 
+                lepasKunciPembayaran($conn, $namaKunciPembayaran);
+                $namaKunciPembayaran = null;
+
                 $_SESSION[$cartKey] = [];
 
                 redirectWithMessage(
@@ -639,6 +645,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } catch (Throwable $e) {
 
                 mysqli_rollback($conn);
+
+                if (!empty($namaKunciPembayaran)) {
+                    lepasKunciPembayaran($conn, $namaKunciPembayaran);
+                    $namaKunciPembayaran = null;
+                }
 
                 $error = $e->getMessage();
             }
@@ -2331,14 +2342,6 @@ if ($showChange) {
                                 <label>
                                     <input type="radio" name="jenis_transfer" value="qris" <?= (($_POST['jenis_transfer'] ?? '') === 'qris') ? 'checked' : ''; ?>>
                                     QRIS
-                                </label>
-                                <label>
-                                    <input type="radio" name="jenis_transfer" value="bank" <?= (($_POST['jenis_transfer'] ?? '') === 'bank') ? 'checked' : ''; ?>>
-                                    Transfer Bank
-                                </label>
-                                <label>
-                                    <input type="radio" name="jenis_transfer" value="e_wallet" <?= (($_POST['jenis_transfer'] ?? '') === 'e_wallet') ? 'checked' : ''; ?>>
-                                    E-Wallet
                                 </label>
                             </div>
 

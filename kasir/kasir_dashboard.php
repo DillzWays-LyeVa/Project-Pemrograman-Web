@@ -744,11 +744,6 @@ if (!$queryPesananTerbaru) {
                 Antrean Pesanan
             </a>
 
-            <a href="riwayat_transaksi.php">
-                <span class="menu-icon">◷</span>
-                Riwayat Transaksi
-            </a>
-
         </nav>
 
         <div class="sidebar-bottom">
@@ -926,21 +921,6 @@ if (!$queryPesananTerbaru) {
 
                     <span class="quick-link">
                         Lihat Antrean →
-                    </span>
-                </a>
-
-
-                <a href="riwayat_transaksi.php" class="quick-card">
-                    <div class="quick-icon">◷</div>
-
-                    <h4>Riwayat Transaksi</h4>
-
-                    <p>
-                        Periksa dan telusuri transaksi yang telah dilakukan.
-                    </p>
-
-                    <span class="quick-link">
-                        Lihat Riwayat →
                     </span>
                 </a>
 
