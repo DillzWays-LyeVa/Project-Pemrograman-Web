@@ -582,7 +582,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION[$cartKey] = [];
 
                 redirectWithMessage(
-                    'riwayat_transaksi.php',
+                    'cust_dashboard.php',
                     'success',
                     'Pesanan ' . $code . ' berhasil dibuat dan menunggu konfirmasi pembayaran.'
                 );

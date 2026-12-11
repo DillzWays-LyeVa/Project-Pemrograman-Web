@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $payment = mysqli_fetch_assoc(mysqli_stmt_get_result($paymentStmt));
             mysqli_stmt_close($paymentStmt);
 
-            if (!$payment || $order['status_pesanan'] !== 'menunggu_pembayaran') {
+            if (!$payment || $order['status_pesanan'] !== 'menunggu_konfirmasi') {
                 throw new Exception('Pesanan tidak sedang menunggu verifikasi.');
             }
 
@@ -83,22 +83,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Bukti pembayaran belum tersedia.');
             }
 
+            // Cukup ubah status pembayaran.
+            // Trigger trg_update_status_diproses akan mengubah pesanan menjadi diproses.
+            // uang_diterima dan kembalian hanya dihitung di halaman ini, tidak disimpan ke DB.
             $paymentStatus = 'diterima';
             $stmt = mysqli_prepare(
                 $conn,
-                "UPDATE pembayaran SET status_bayar = ?, uang_diterima = ?, kembalian = ?
-                 WHERE id_pesanan = ?"
+                "UPDATE pembayaran SET status_bayar = ? WHERE id_pesanan = ?"
             );
-            mysqli_stmt_bind_param($stmt, 'siis', $paymentStatus, $received, $change, $orderId);
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
-
-            $newStatus = 'diproses';
-            $stmt = mysqli_prepare(
-                $conn,
-                "UPDATE pesanan SET status_pesanan = ? WHERE id_pesanan = ?"
-            );
-            mysqli_stmt_bind_param($stmt, 'ss', $newStatus, $orderId);
+            mysqli_stmt_bind_param($stmt, 'ss', $paymentStatus, $orderId);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
 
@@ -195,7 +188,7 @@ $pendingStmt = mysqli_prepare(
             b.jumlah_bayar
      FROM pesanan p
      LEFT JOIN pembayaran b ON b.id_pesanan = p.id_pesanan
-     WHERE p.status_pesanan = 'menunggu_pembayaran'
+     WHERE p.status_pesanan = 'menunggu_konfirmasi'
      ORDER BY p.tgl_pesan ASC"
 );
 mysqli_stmt_execute($pendingStmt);
@@ -290,6 +283,7 @@ $countResult = mysqli_query(
     FROM pesanan
 
     WHERE status_pesanan IN (
+        'menunggu_konfirmasi',
         'diproses',
         'siap_diambil',
         'selesai'
@@ -947,6 +941,15 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
             </div>
 
             <div class="queue-summary-item">
+                <span>Menunggu Konfirmasi</span>
+
+                <strong>
+                    <?= (int) ($queueCounts['menunggu_konfirmasi'] ?? 0); ?>
+                </strong>
+            </div>
+
+
+            <div class="queue-summary-item">
                 <span>Diproses</span>
 
                 <strong>
@@ -1146,39 +1149,11 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
 
                                     <?= e(strtoupper($order['metode'] ?? '-')); ?>
 
-                                    <?php if (!empty($order['jenis_transfer'])): ?>
-
-                                        <br>
-
-                                        <small>
-                                            <?= e(strtoupper($order['jenis_transfer'])); ?>
-                                        </small>
-
-                                    <?php endif; ?>
-
                                     <br>
 
                                     <small>
                                         <?= e($order['status_bayar'] ?? '-'); ?>
                                     </small>
-
-                                    <?php if (($order['metode'] ?? '') === 'tunai'): ?>
-
-                                        <br>
-
-                                        <small>
-                                            Uang:
-                                            <?= rupiah($order['uang_diterima'] ?? 0); ?>
-                                        </small>
-
-                                        <br>
-
-                                        <small>
-                                            Kembali:
-                                            <?= rupiah($order['kembalian'] ?? 0); ?>
-                                        </small>
-
-                                    <?php endif; ?>
 
                                 </td>
 
