@@ -355,7 +355,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $code = buatIdPesanan($conn);
                 $idPesananLockHeld = true;
 
-                $orderStatus = 'menunggu_pembayaran';
+                $orderStatus = 'menunggu_konfirmasi';
                 $paymentStatus = 'menunggu';
 
                 // Kolom metode pada database masih memakai enum tunai/transfer.
@@ -581,11 +581,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $_SESSION[$cartKey] = [];
 
-                redirectWithMessage(
-                    'cust_dashboard.php',
-                    'success',
-                    'Pesanan ' . $code . ' berhasil dibuat dan menunggu konfirmasi pembayaran.'
-                );
+                // Popup hanya ditampilkan sekali setelah checkout berhasil.
+                $_SESSION['popup_pesanan_berhasil'] = [
+                    'id_pesanan' => $code,
+                    'pesan' => 'Pesanan berhasil dibuat dan sedang menunggu konfirmasi kasir.'
+                ];
+
+                header('Location: cust_dashboard.php');
+                exit;
 
             } catch (Throwable $e) {
 

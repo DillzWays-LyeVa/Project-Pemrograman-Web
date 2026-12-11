@@ -13,6 +13,10 @@ if ($idUser === '') {
     exit;
 }
 
+// Ambil notifikasi checkout satu kali agar popup tidak muncul lagi saat refresh.
+$popupPesananBerhasil = $_SESSION['popup_pesanan_berhasil'] ?? null;
+unset($_SESSION['popup_pesanan_berhasil']);
+
 /*
  * Ringkasan member:
  * - Poin dihitung dari poin_didapat dikurangi poin_digunakan.
@@ -70,7 +74,7 @@ $sqlAktivitas = "
     LEFT JOIN detail_pesanan dp ON dp.id_pesanan = p.id_pesanan
     LEFT JOIN menu m ON m.id_menu = dp.id_menu
     WHERE p.id_user = ?
-      AND p.status_pesanan IN ('menunggu_pembayaran', 'diproses', 'siap_diambil', 'selesai', 'dibatalkan')
+      AND p.status_pesanan IN ('menunggu_konfirmasi', 'diproses', 'siap_diambil', 'selesai', 'dibatalkan')
     GROUP BY p.id_pesanan, p.tipe_pesanan, p.total_harga, p.status_pesanan, p.tgl_pesan
     ORDER BY p.tgl_pesan DESC
 ";
@@ -83,7 +87,7 @@ mysqli_stmt_execute($stmtAktivitas);
 $hasilAktivitas = mysqli_stmt_get_result($stmtAktivitas);
 
 $aktivitas = [
-    'menunggu_pembayaran' => [],
+    'menunggu_konfirmasi' => [],
     'diproses' => [],
     'siap_diambil' => [],
     'selesai' => [],
@@ -97,7 +101,7 @@ mysqli_stmt_close($stmtAktivitas);
 function labelStatusMember($status)
 {
     $label = [
-        'menunggu_pembayaran' => 'Menunggu Konfirmasi',
+        'menunggu_konfirmasi' => 'Menunggu Konfirmasi',
         'diproses' => 'Diproses',
         'siap_diambil' => 'Siap Diambil',
         'selesai' => 'Selesai',
@@ -487,7 +491,7 @@ a {
     color: var(--primary);
 }
 
-.status-menunggu_pembayaran {
+.status-menunggu_konfirmasi {
     background: #fff3d9;
     color: #a57922;
 }
@@ -561,6 +565,76 @@ a {
     border-top: 1px solid var(--line);
 }
 
+/* POPUP PESANAN BERHASIL */
+.popup-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(48, 33, 38, .55);
+}
+.popup-card {
+    width: min(420px, 100%);
+    padding: 32px 28px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 18px 55px rgba(48, 33, 38, .2);
+    text-align: center;
+}
+.popup-icon {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 18px;
+    border-radius: 50%;
+    background: #e8f5ec;
+    color: var(--green);
+    font-size: 30px;
+    font-weight: 700;
+}
+.popup-card h2 {
+    margin: 0 0 10px;
+    color: var(--dark);
+    font-family: 'Playfair Display', serif;
+    font-size: 25px;
+}
+.popup-card p {
+    margin: 0 0 12px;
+    color: var(--muted);
+    line-height: 1.7;
+    font-size: 13px;
+}
+.popup-order-id {
+    display: inline-block;
+    margin: 4px 0 20px;
+    padding: 8px 13px;
+    border-radius: 20px;
+    background: var(--pink-light);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+}
+.popup-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 45px;
+    border-radius: 25px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+}
+.popup-button:hover {
+    background: var(--primary-dark);
+}
+
 /* RESPONSIVE */
 @media(max-width:760px) {
     .container {
@@ -629,6 +703,20 @@ a {
     </style>
 </head>
 <body>
+<?php if ($popupPesananBerhasil): ?>
+    <div class="popup-overlay" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+        <div class="popup-card">
+            <div class="popup-icon">✓</div>
+            <h2 id="popup-title">Pesanan Berhasil!</h2>
+            <p><?= e($popupPesananBerhasil['pesan']); ?></p>
+            <span class="popup-order-id">
+                ID Pesanan: <?= e($popupPesananBerhasil['id_pesanan']); ?>
+            </span>
+            <a class="popup-button" href="cust_dashboard.php">Oke</a>
+        </div>
+    </div>
+<?php endif; ?>
+
 <header class="topbar">
     <a href="cust_dashboard.php" class="brand">SEMPAT<span>.</span><span class="brand-caption">SEJENAK MELEPAS PENAT.</span></a>
     <a href="../auth/logout.php" class="logout">Logout &nbsp; ↗</a>
@@ -678,7 +766,7 @@ a {
 
     <?php
     $statusInfo = [
-        'menunggu_pembayaran' => 'Menunggu Konfirmasi Kasir',
+        'menunggu_konfirmasi' => 'Menunggu Konfirmasi Kasir',
         'diproses' => 'Pesanan Diproses',
         'siap_diambil' => 'Siap Diambil',
         'selesai' => 'Pesanan Selesai',
