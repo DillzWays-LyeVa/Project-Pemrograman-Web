@@ -191,7 +191,7 @@ $pendingStmt = mysqli_prepare(
     $conn,
     "SELECT p.id_pesanan, p.nama_pemesan, p.tipe_pesanan,
             p.total_harga, p.tgl_pesan,
-            b.metode, b.jenis, b.status_bayar, b.bukti_pembayaran,
+            b.metode, b.status_bayar, b.bukti_pembayaran,
             b.jumlah_bayar
      FROM pesanan p
      LEFT JOIN pembayaran b ON b.id_pesanan = p.id_pesanan
@@ -205,7 +205,6 @@ $sql = "
     SELECT
         p.*,
         b.metode,
-        b.jenis AS jenis_transfer,
         b.jumlah_bayar,
         b.uang_diterima,
         b.kembalian,
