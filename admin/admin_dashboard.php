@@ -627,10 +627,6 @@ td small {
             ◷ &nbsp; Riwayat Penjualan
         </a>
 
-        <a href="laporan/catatan_pengeluaran.php">
-            ▤ &nbsp; Catatan Pengeluaran
-        </a>
-
         <a href="../auth/logout.php" class="logout">
             ↪ &nbsp; Logout
         </a>
@@ -896,13 +892,6 @@ td small {
                         </div>
                     </a>
 
-                    <a href="laporan/catatan_pengeluaran.php" class="quick-link">
-                        <span class="quick-icon">▤</span>
-                        <div>
-                            <strong>Catatan Pengeluaran</strong>
-                            <small>Catat biaya operasional</small>
-                        </div>
-                    </a>
 
                 </div>
 

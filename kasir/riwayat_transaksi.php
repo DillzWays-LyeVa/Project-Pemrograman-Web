@@ -17,7 +17,6 @@ $allowedStatuses = ['selesai', 'dibatalkan'];
 $sql = "
     SELECT
         p.id_pesanan,
-        p.kode_pesanan,
         p.tgl_pesan,
         p.nama_pemesan,
         p.id_user,
@@ -25,13 +24,10 @@ $sql = "
         p.total_harga,
         p.status_pesanan,
         b.metode,
-        b.jenis AS jenis_transfer,
         b.jumlah_bayar,
-        b.uang_diterima,
-        b.kembalian,
         b.status_bayar
-    FROM pesanan p
-    LEFT JOIN pembayaran b ON b.id_pesanan = p.id_pesanan
+    FROM pesanan AS p
+    LEFT JOIN pembayaran AS b ON b.id_pesanan = p.id_pesanan
     WHERE p.status_pesanan IN ('selesai', 'dibatalkan')
 ";
 
@@ -46,7 +42,7 @@ if (in_array($filter, $allowedStatuses, true)) {
 
 if ($search !== '') {
     $sql .= " AND (
-        p.kode_pesanan LIKE ?
+        p.id_pesanan LIKE ?
         OR p.nama_pemesan LIKE ?
     )";
 
@@ -127,6 +123,55 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             font-family: 'DM Sans', Arial, sans-serif;
             font-size: 14px;
         }
+
+        /* SIDEBAR */
+
+        .admin-sidebar,
+        .cashier-sidebar,
+        .sidebar {
+            width: 250px;
+            flex: 0 0 250px;
+            min-height: 100vh;
+            padding: 25px 18px;
+            background: #38251f;
+            color: #f8eee5;
+            box-shadow: 5px 0 22px rgba(40, 25, 18, .08);
+        }
+
+        .admin-sidebar h2,
+        .cashier-sidebar h2,
+        .sidebar h2,
+        .admin-sidebar h3,
+        .cashier-sidebar h3,
+        .sidebar h3 {
+            margin: 0 0 6px;
+            color: #fff8f0;
+            font-family: 'Playfair Display', serif;
+        }
+
+        .admin-sidebar a,
+        .cashier-sidebar a,
+        .sidebar a {
+            display: block;
+            margin: 4px 0;
+            padding: 11px 13px;
+            border-radius: 9px;
+            color: #eadbd0;
+            text-decoration: none;
+            font-size: 13px;
+            transition: .2s;
+        }
+
+        .admin-sidebar a:hover,
+        .cashier-sidebar a:hover,
+        .sidebar a:hover,
+        .admin-sidebar a.active,
+        .cashier-sidebar a.active,
+        .sidebar a.active {
+            background: #684638;
+            color: #fff;
+        }
+
 
         .admin-layout {
             display: flex;
@@ -417,9 +462,10 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
 </head>
 <body>
 
+
 <div class="admin-layout">
 
-    <?php renderCashierSidebar('riwayat_transaksi.php'); ?>
+    <?php renderCashierSidebar('kasir_dashboard.php'); ?>
 
     <main class="admin-main">
 
@@ -452,7 +498,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
                 type="search"
                 name="cari"
                 value="<?= e($search); ?>"
-                placeholder="Cari kode pesanan atau nama pelanggan..."
+                placeholder="Cari id pesanan atau nama pelanggan..."
             >
 
             <select class="form-control" name="status">
@@ -473,7 +519,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             <table>
                 <thead>
                     <tr>
-                        <th>Kode / Tanggal</th>
+                        <th>Id / Tanggal</th>
                         <th>Pelanggan</th>
                         <th>Tipe Pesanan</th>
                         <th>Total</th>
@@ -493,7 +539,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
                         <?php while ($order = mysqli_fetch_assoc($orders)): ?>
                             <tr>
                                 <td>
-                                    <strong><?= e($order['kode_pesanan']); ?></strong>
+                                    <strong><?= e($order['id_pesanan']); ?></strong>
                                     <br>
                                     <small><?= e($order['tgl_pesan']); ?></small>
                                 </td>
