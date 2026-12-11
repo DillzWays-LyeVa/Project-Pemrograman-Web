@@ -3,7 +3,12 @@ require '../config/koneksi.php';
 require '../config/cek_akses.php';
 require '../config/functions.php';
 
-wajibLogin(['pelanggan']);
+// Halaman ini dapat digunakan member maupun pengunjung tanpa akun.
+$isMember = isset($_SESSION['id_user']) && (($_SESSION['role'] ?? '') === 'pelanggan');
+if (isset($_SESSION['id_user']) && !$isMember) {
+    header('Location: ../view/index.php');
+    exit;
+}
 
 $cartKey = 'cart_customer';
 
@@ -20,8 +25,13 @@ $menuQuery = trim($_GET['cari_menu'] ?? '');
 $selectedMenuId = trim($_GET['pilih_menu'] ?? '');
 $selectedMenu = null;
 
-$idUser = (string) ($_SESSION['id_user'] ?? '');
-$namaPelanggan = trim((string) ($_SESSION['nama'] ?? 'Pelanggan'));
+$idUser = $isMember ? (string) $_SESSION['id_user'] : null;
+$namaPelanggan = $isMember ? trim((string) ($_SESSION['nama'] ?? 'Pelanggan')) : 'Pelanggan';
+$noHpPelanggan = null;
+
+// Popup ditampilkan satu kali setelah pesanan berhasil disimpan.
+$popupPesananBerhasil = $_SESSION['popup_pesanan_berhasil'] ?? null;
+unset($_SESSION['popup_pesanan_berhasil']);
 
 
 
@@ -205,9 +215,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     elseif ($action === 'checkout') {
 
-        // Identitas pelanggan diambil dari sesi login.
-        $customerName = $namaPelanggan;
-        $userId = $idUser;
+        // Member memakai identitas akun; non-member mengisi identitas saat checkout.
+        $customerName = $isMember ? $namaPelanggan : trim($_POST['nama_pemesan'] ?? '');
+        $noHpPelanggan = $isMember ? '' : trim($_POST['no_hp_pemesan'] ?? '');
+        $userId = $isMember ? $idUser : null;
 
         $orderType = $_POST['tipe_pesanan'] ?? '';
         $method = $_POST['metode'] ?? '';
@@ -256,12 +267,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
 
-        /* VALIDASI AKUN PELANGGAN */
+        /* VALIDASI IDENTITAS PELANGGAN */
 
-        if ($error === '' && $userId === '') {
-            $error = 'Sesi pelanggan tidak ditemukan. Silakan login kembali.';
-        } elseif ($error === '' && ($customerName === '' || strlen($customerName) > 100)) {
-            $error = 'Nama pelanggan pada akun tidak valid.';
+        if ($error === '' && ($customerName === '' || strlen($customerName) > 100)) {
+            $error = 'Nama pemesan wajib diisi (maksimal 100 karakter).';
+        } elseif ($error === '' && !$isMember && ($noHpPelanggan === '' || strlen($noHpPelanggan) > 20 || !preg_match('/^[0-9+() .-]{8,20}$/', $noHpPelanggan))) {
+            $error = 'Nomor HP wajib diisi dengan format yang valid.';
         }
 
 
@@ -371,19 +382,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         id_pesanan,
                         id_user,
                         nama_pemesan,
+                        no_hp_pemesan,
                         tipe_pesanan,
                         total_harga,
                         status_pesanan
                     )
-                    VALUES (?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'ssssis',
+                    'sssssis',
                     $code,
                     $userId,
                     $customerName,
+                    $noHpPelanggan,
                     $orderType,
                     $total,
                     $orderStatus
@@ -584,10 +597,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Popup hanya ditampilkan sekali setelah checkout berhasil.
                 $_SESSION['popup_pesanan_berhasil'] = [
                     'id_pesanan' => $code,
-                    'pesan' => 'Pesanan berhasil dibuat dan sedang menunggu konfirmasi kasir.'
+                    'pesan' => 'Pesanan berhasil dibuat dan sedang menunggu konfirmasi kasir.',
+                    'tujuan' => $isMember ? 'cust_dashboard.php' : '../view/index.php'
                 ];
 
-                header('Location: cust_dashboard.php');
+                header('Location: ' . ($isMember ? 'cust_dashboard.php' : 'buat_pesanan.php'));
                 exit;
 
             } catch (Throwable $e) {
@@ -1468,11 +1482,33 @@ $cartItemCount = count($cartRows);
             }
         }
 
+
+        .popup-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(35, 24, 18, .58); }
+        .popup-card { width: min(100%, 420px); padding: 32px 28px; border-radius: 18px; background: #fffdf9; text-align: center; box-shadow: 0 18px 55px #24160f35; }
+        .popup-icon { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 16px; border-radius: 50%; background: #e6f3e8; color: #347548; font-size: 30px; font-weight: 700; }
+        .popup-card h2 { margin: 0 0 10px; color: #3e2b20; font-family: 'Playfair Display', serif; }
+        .popup-card p { color: #927963; line-height: 1.7; font-size: 14px; }
+        .popup-order-id { display: block; margin: 16px 0 22px; color: #65452f; font-weight: 700; font-size: 13px; }
+        .popup-button { display: inline-flex; justify-content: center; min-width: 130px; padding: 12px 22px; border-radius: 9px; background: #65452f; color: white; text-decoration: none; font-weight: 700; }
+        .popup-button:hover { background: #a87950; }
     </style>
 
 </head>
 
 <body>
+
+<?php if ($popupPesananBerhasil): ?>
+    <div class="popup-overlay" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+        <div class="popup-card">
+            <div class="popup-icon">✓</div>
+            <h2 id="popup-title">Pesanan Berhasil!</h2>
+            <p><?= e($popupPesananBerhasil['pesan']); ?></p>
+            <span class="popup-order-id">ID Pesanan: <?= e($popupPesananBerhasil['id_pesanan']); ?></span>
+            <a class="popup-button" href="<?= e($popupPesananBerhasil['tujuan']); ?>">Oke</a>
+        </div>
+    </div>
+<?php endif; ?>
+
 
 <div class="admin-layout">
 
@@ -1482,7 +1518,7 @@ $cartItemCount = count($cartRows);
 
             <div>
                 <span class="eyebrow"> Pesan Menu </span>
-                <h1>Hai, <?= e($namaPelanggan); ?>! </h1>
+                <h1><?= $isMember ? 'Hai, ' . e($namaPelanggan) . '!' : 'Selamat Datang!'; ?></h1>
                 <p>Mau sempatin pesen apa nich?</p>
             </div>
 
@@ -2156,15 +2192,22 @@ $cartItemCount = count($cartRows);
                         >
 
 
-                        <div class="form-group">
-                            <label>Atas Nama</label>
-                            <input
-                                type="text"
-                                value="<?= e($namaPelanggan); ?>"
-                                class="form-control"
-                                readonly
-                            >
-                        </div>
+                        <?php if ($isMember): ?>
+                            <div class="form-group">
+                                <label>Atas Nama</label>
+                                <input type="text" value="<?= e($namaPelanggan); ?>" class="form-control" readonly>
+                                <small class="muted">Identitas diambil dari akun member kamu.</small>
+                            </div>
+                        <?php else: ?>
+                            <div class="form-group">
+                                <label for="nama_pemesan">Nama Pemesan</label>
+                                <input type="text" id="nama_pemesan" name="nama_pemesan" class="form-control" maxlength="100" value="<?= e($_POST['nama_pemesan'] ?? ''); ?>" placeholder="Masukkan nama kamu" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="no_hp_pemesan">Nomor HP</label>
+                                <input type="tel" id="no_hp_pemesan" name="no_hp_pemesan" class="form-control" maxlength="20" value="<?= e($_POST['no_hp_pemesan'] ?? ''); ?>" placeholder="Contoh: 081234567890" required>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="form-group">
 
