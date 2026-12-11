@@ -16,6 +16,9 @@ $memberResults = [];
 $showChange = false;
 $changeAmount = null;
 $cashReceivedForDisplay = trim($_POST['uang_diterima'] ?? '');
+$selectedCustomerKind = $_POST['jenis_pelanggan'] ?? ($_GET['jenis_pelanggan'] ?? '');
+$selectedMemberId = trim((string)($_POST['id_user'] ?? ''));
+$nonMemberName = trim($_POST['nama_pemesan'] ?? '');
 
 $memberQuery = trim($_GET['cari_member'] ?? '');
 $customerKindQuery = $_GET['jenis_pelanggan'] ?? '';
@@ -244,6 +247,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     elseif ($action === 'checkout') {
 
+        // Validasi pelanggan hanya dijalankan saat tombol Simpan Transaksi diklik.
+        // Tombol Hitung Kembalian hanya menghitung kembalian dan tidak memvalidasi checkout.
         $kind = $_POST['jenis_pelanggan'] ?? '';
         $customerName = trim($_POST['nama_pemesan'] ?? '');
 
@@ -439,15 +444,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 /* DATA PESANAN */
 
-                $code = 'SP-' . date('ymd') . '-' .
-                    strtoupper(bin2hex(random_bytes(3)));
+                $code = buatIdPesanan($conn);
 
                 $orderStatus = 'diproses';
                 $paymentStatus = 'diterima';
 
                 // Kolom metode pada database masih memakai enum tunai/transfer.
                 $methodDb = $method === 'non_tunai' ? 'transfer' : 'tunai';
-                $transferDb = $method === 'non_tunai' ? $transferType : null;
 
 
                 /* INSERT PESANAN */
@@ -581,19 +584,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 /* INSERT PEMBAYARAN */
 
-                // Buat ID pembayaran dengan nomor urut gabungan tunai/non-tunai.
+                // ID pembayaran tetap dibuat otomatis.
                 $hasilIDPembayaran = buatIdPembayaran($conn, $methodDb);
                 $idPembayaran = $hasilIDPembayaran['id'];
                 $namaKunciPembayaran = $hasilIDPembayaran['lock'];
 
-                $cashReceivedDb = $method === 'tunai'
-                    ? $cashReceived
-                    : null;
-
-                $changeDb = $method === 'tunai'
-                    ? $change
-                    : null;
-
+                // Uang diterima dan kembalian hanya dihitung di halaman kasir.
+                // Keduanya tidak disimpan karena kolomnya sudah dihapus dari database.
                 $stmt = mysqli_prepare(
                     $conn,
                     "INSERT INTO pembayaran
@@ -601,31 +598,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         id_pembayaran,
                         id_pesanan,
                         metode,
-                        jenis,
                         jumlah_bayar,
-                        uang_diterima,
-                        kembalian,
                         status_bayar
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'ssssiiis',
+                    'sssis',
                     $idPembayaran,
                     $orderId,
                     $methodDb,
-                    $transferDb,
                     $total,
-                    $cashReceivedDb,
-                    $changeDb,
                     $paymentStatus
                 );
 
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
-
 
                 /* SELESAI */
 
@@ -2252,7 +2242,8 @@ if ($showChange) {
                                                         type="radio"
                                                         name="id_user"
                                                         form="cashierCheckoutForm"
-                                                        value="<?= (int)$member['id_user']; ?>"
+                                                        value="<?= e($member['id_user']); ?>"
+                                                        <?= $selectedMemberId === (string)$member['id_user'] ? 'checked' : ''; ?>
                                                     >
                                                     <span>
                                                         <strong><?= e($member['nama']); ?></strong>
@@ -2282,11 +2273,11 @@ if ($showChange) {
                             <label>Jenis Pelanggan</label>
                             <div class="customer-type-options">
                                 <label>
-                                    <input type="radio" name="jenis_pelanggan" value="member" required <?= ($customerKindQuery === 'member' || $memberQuery !== '') ? 'checked' : ''; ?>>
+                                    <input type="radio" name="jenis_pelanggan" value="member" required <?= ($selectedCustomerKind === 'member' || $memberQuery !== '') ? 'checked' : ''; ?>>
                                     Member
                                 </label>
                                 <label>
-                                    <input type="radio" name="jenis_pelanggan" value="non_member" required <?= $customerKindQuery === 'non_member' ? 'checked' : ''; ?>>
+                                    <input type="radio" name="jenis_pelanggan" value="non_member" required <?= $selectedCustomerKind === 'non_member' ? 'checked' : ''; ?>>
                                     Non-member
                                 </label>
                             </div>
@@ -2299,6 +2290,7 @@ if ($showChange) {
                                 name="nama_pemesan"
                                 maxlength="100"
                                 placeholder="Nama pelanggan"
+                                value="<?= e($nonMemberName); ?>"
                             >
                         </div>
 
@@ -2398,7 +2390,7 @@ if ($showChange) {
                                 placeholder="Masukkan nominal uang pembeli"
                                 value="<?= e($cashReceivedForDisplay); ?>"
                             >
-                            <button class="btn btn-dark" type="submit" name="action" value="calculate_change">Hitung Kembalian</button>
+                            <button class="btn btn-dark" type="submit" name="action" value="calculate_change" formnovalidate>Hitung Kembalian</button>
 
                             <?php if ($showChange && $changeAmount !== null): ?>
                                 <div class="notice change-result">

@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Dec 10, 2026 at 10:03 AM
+-- Generation Time: Dec 11, 2026 at 07:37 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -95,8 +95,6 @@ CREATE TABLE `pembayaran` (
   `id_pembayaran` varchar(20) NOT NULL,
   `metode` enum('transfer','tunai') NOT NULL,
   `jumlah_bayar` int(10) UNSIGNED NOT NULL DEFAULT 0,
-  `uang_diterima` int(10) UNSIGNED DEFAULT NULL,
-  `kembalian` int(10) UNSIGNED DEFAULT NULL,
   `status_bayar` enum('menunggu','diterima','dibatalkan') NOT NULL DEFAULT 'menunggu',
   `bukti_pembayaran` varchar(255) DEFAULT NULL,
   `tanggal_bayar` datetime NOT NULL DEFAULT current_timestamp(),
@@ -107,16 +105,16 @@ CREATE TABLE `pembayaran` (
 -- Dumping data for table `pembayaran`
 --
 
-INSERT INTO `pembayaran` (`id_pembayaran`, `metode`, `jumlah_bayar`, `uang_diterima`, `kembalian`, `status_bayar`, `bukti_pembayaran`, `tanggal_bayar`, `id_pesanan`) VALUES
-('1', 'tunai', 24000, NULL, NULL, 'diterima', NULL, '2026-12-05 00:37:24', 'SP-261204-7EB3'),
-('2', 'transfer', 33000, NULL, NULL, 'dibatalkan', NULL, '2026-12-05 00:38:26', 'SP-261204-8AFB'),
-('3', 'tunai', 59000, 60000, 1000, 'diterima', NULL, '2026-12-07 13:12:31', 'SP-261207-52E5F1'),
-('4', 'tunai', 44000, 190000, 146000, 'diterima', NULL, '2026-12-07 13:21:03', 'SP-261207-D76ECC'),
-('5', 'transfer', 234000, NULL, NULL, 'diterima', NULL, '2026-12-07 13:47:43', 'SP-261207-491BCC'),
-('6', 'transfer', 15000, NULL, NULL, 'diterima', NULL, '2026-12-07 14:07:15', 'SP-261207-407F2E'),
-('7', 'tunai', 22000, 24000, 2000, 'diterima', NULL, '2026-12-07 14:14:39', 'SP-261207-F48F76'),
-('8', 'tunai', 22000, 24500, 2500, 'diterima', NULL, '2026-12-07 14:16:10', 'SP-261207-3576C9'),
-('9', 'transfer', 44000, NULL, NULL, 'diterima', NULL, '2026-12-07 14:17:33', 'SP-261207-8A0DBF');
+INSERT INTO `pembayaran` (`id_pembayaran`, `metode`, `jumlah_bayar`, `status_bayar`, `bukti_pembayaran`, `tanggal_bayar`, `id_pesanan`) VALUES
+('1', 'tunai', 24000, 'diterima', NULL, '2026-12-05 00:37:24', 'SP-261204-7EB3'),
+('2', 'transfer', 33000, 'dibatalkan', NULL, '2026-12-05 00:38:26', 'SP-261204-8AFB'),
+('3', 'tunai', 59000, 'diterima', NULL, '2026-12-07 13:12:31', 'SP-261207-52E5F1'),
+('4', 'tunai', 44000, 'diterima', NULL, '2026-12-07 13:21:03', 'SP-261207-D76ECC'),
+('5', 'transfer', 234000, 'diterima', NULL, '2026-12-07 13:47:43', 'SP-261207-491BCC'),
+('6', 'transfer', 15000, 'diterima', NULL, '2026-12-07 14:07:15', 'SP-261207-407F2E'),
+('7', 'tunai', 22000, 'diterima', NULL, '2026-12-07 14:14:39', 'SP-261207-F48F76'),
+('8', 'tunai', 22000, 'diterima', NULL, '2026-12-07 14:16:10', 'SP-261207-3576C9'),
+('9', 'transfer', 44000, 'diterima', NULL, '2026-12-07 14:17:33', 'SP-261207-8A0DBF');
 
 -- --------------------------------------------------------
 
@@ -229,7 +227,7 @@ ALTER TABLE `users`
 -- AUTO_INCREMENT for table `detail_pesanan`
 --
 ALTER TABLE `detail_pesanan`
-  MODIFY `id_detail` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
+  MODIFY `id_detail` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=21;
 
 --
 -- Constraints for dumped tables

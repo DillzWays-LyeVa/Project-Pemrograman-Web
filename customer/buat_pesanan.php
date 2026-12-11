@@ -5,23 +5,23 @@ require '../config/functions.php';
 
 wajibLogin(['pelanggan']);
 
-$cartKey = 'cart_cashier';
+$cartKey = 'cart_customer';
 
 if (!isset($_SESSION[$cartKey])) {
-    $_SESSION[$cartKey] = [];
+    // Migrasi keranjang lama agar item yang sudah dipilih tidak hilang.
+    $_SESSION[$cartKey] = $_SESSION['cart_cashier'] ?? [];
 }
 
 $error = '';
-$showChange = false;
-$changeAmount = null;
-$cashReceivedForDisplay = trim($_POST['uang_diterima'] ?? '');
+$buktiPembayaranPath = null;
+$buktiPembayaranTemp = null;
 
 $menuQuery = trim($_GET['cari_menu'] ?? '');
 $selectedMenuId = trim($_GET['pilih_menu'] ?? '');
 $selectedMenu = null;
 
 $idUser = (string) ($_SESSION['id_user'] ?? '');
-$namaPelanggan = $_SESSION['nama'] ?? 'Pelanggan';
+$namaPelanggan = trim((string) ($_SESSION['nama'] ?? 'Pelanggan'));
 
 
 
@@ -38,15 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['action'] ?? '';
 
-    /* TAMPILKAN PERHITUNGAN KEMBALIAN TANPA MENYIMPAN TRANSAKSI */
-
-    if ($action === 'calculate_change') {
-        $showChange = true;
-    }
-
     /* TAMBAH MENU KE KERANJANG */
 
-    elseif ($action === 'add') {
+    if ($action === 'add') {
 
         $id = trim($_POST['id_menu'] ?? '');
         $qty = (int)($_POST['jumlah'] ?? 0);
@@ -211,24 +205,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     elseif ($action === 'checkout') {
 
-        $kind = $_POST['jenis_pelanggan'] ?? '';
-        $customerName = trim($_POST['nama_pemesan'] ?? '');
-
-        $userId = null;
+        // Identitas pelanggan diambil dari sesi login.
+        $customerName = $namaPelanggan;
+        $userId = $idUser;
 
         $orderType = $_POST['tipe_pesanan'] ?? '';
         $method = $_POST['metode'] ?? '';
         $transferType = $_POST['jenis_transfer'] ?? '';
-        $paymentConfirmed = isset($_POST['pembayaran_diterima']);
 
-        $cashReceivedInput = trim($_POST['uang_diterima'] ?? '');
-        $cashReceived = null;
-
-        if (empty($_SESSION[$cartKey])) {
+                if (empty($_SESSION[$cartKey])) {
             $error = 'Keranjang masih kosong.';
-
-        } elseif (!in_array($kind, ['member', 'non_member'], true)) {
-            $error = 'Pilih jenis pelanggan.';
 
         } elseif (!in_array($orderType, ['pickup', 'dine_in'], true)) {
             $error = 'Tipe pesanan tidak valid.';
@@ -238,69 +224,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } elseif (
             $method === 'non_tunai' &&
-            !in_array($transferType, ['qris', 'bank', 'e_wallet'], true)
+            !in_array($transferType, ['qris'], true)
         ) {
             $error = 'Pilih kanal pembayaran non-tunai.';
 
         } elseif (
-            $method === 'non_tunai' && !$paymentConfirmed
+            $method === 'non_tunai' &&
+            (
+                !isset($_FILES['bukti_pembayaran']) ||
+                $_FILES['bukti_pembayaran']['error'] !== UPLOAD_ERR_OK
+            )
         ) {
-            $error = 'Konfirmasi bahwa pembayaran non-tunai sudah diterima.';
+            $error = 'Upload bukti pembayaran non-tunai terlebih dahulu.';
 
         } elseif (
-            $method === 'tunai' &&
-            ($cashReceivedInput === '' || !ctype_digit($cashReceivedInput))
+            $method === 'non_tunai' &&
+            (int)($_FILES['bukti_pembayaran']['size'] ?? 0) > 3 * 1024 * 1024
         ) {
-            $error = 'Masukkan nominal uang pembeli dengan angka yang valid.';
+            $error = 'Ukuran bukti pembayaran maksimal 3 MB.';
 
         } elseif (
-            $method === 'tunai' &&
-            (int)$cashReceivedInput < 0
+            $method === 'non_tunai' &&
+            !in_array(
+                (new finfo(FILEINFO_MIME_TYPE))->file($_FILES['bukti_pembayaran']['tmp_name']),
+                ['image/jpeg', 'image/png', 'image/webp'],
+                true
+            )
         ) {
-            $error = 'Nominal uang diterima tidak valid.';
+            $error = 'Bukti pembayaran harus berupa JPG, PNG, atau WEBP.';
 
-        } elseif ($method === 'tunai') {
-
-            $cashReceived = (int)$cashReceivedInput;
         }
 
 
-        /* VALIDASI MEMBER */
+        /* VALIDASI AKUN PELANGGAN */
 
-        if ($error === '' && $kind === 'member') {
-
-            $userId = trim($_POST['id_user'] ?? '');
-
-            $stmt = mysqli_prepare(
-                $conn,
-                "SELECT nama
-                 FROM users
-                 WHERE id_user = ?
-                 AND role = 'pelanggan'
-                 LIMIT 1"
-            );
-
-            mysqli_stmt_bind_param($stmt, 's', $userId);
-            mysqli_stmt_execute($stmt);
-
-            $member = mysqli_fetch_assoc(
-                mysqli_stmt_get_result($stmt)
-            );
-
-            mysqli_stmt_close($stmt);
-
-            if (!$member) {
-                $error = 'Pilih akun member yang valid.';
-            } else {
-                $customerName = $member['nama'];
-            }
-
-        } elseif (
-            $error === '' &&
-            ($customerName === '' || strlen($customerName) > 100)
-        ) {
-
-            $error = 'Nama pelanggan non-member wajib diisi maksimal 100 karakter.';
+        if ($error === '' && $userId === '') {
+            $error = 'Sesi pelanggan tidak ditemukan. Silakan login kembali.';
+        } elseif ($error === '' && ($customerName === '' || strlen($customerName) > 100)) {
+            $error = 'Nama pelanggan pada akun tidak valid.';
         }
 
 
@@ -310,6 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             mysqli_begin_transaction($conn);
             $namaKunciPembayaran = null;
+            $idPesananLockHeld = false;
 
             try {
 
@@ -389,32 +351,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
 
-                /* HITUNG KEMBALIAN */
-
-                if ($method === 'tunai' && $cashReceived < $total) {
-
-                    throw new Exception(
-                        'Uang pembeli kurang dari total pembayaran. Total: ' .
-                        rupiah($total) . '.'
-                    );
-                }
-
-                $change = $method === 'tunai'
-                    ? $cashReceived - $total
-                    : null;
-
-
                 /* DATA PESANAN */
+                $code = buatIdPesanan($conn);
+                $idPesananLockHeld = true;
 
-                $code = 'SP-' . date('ymd') . '-' .
-                    strtoupper(bin2hex(random_bytes(3)));
-
-                $orderStatus = 'diproses';
-                $paymentStatus = 'diterima';
+                $orderStatus = 'menunggu_pembayaran';
+                $paymentStatus = 'menunggu';
 
                 // Kolom metode pada database masih memakai enum tunai/transfer.
                 $methodDb = $method === 'non_tunai' ? 'transfer' : 'tunai';
-                $transferDb = $method === 'non_tunai' ? $transferType : null;
 
 
                 /* INSERT PESANAN */
@@ -546,21 +491,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
 
+                /* SIMPAN FILE BUKTI PEMBAYARAN NON-TUNAI */
+
+                if ($method === 'non_tunai') {
+                    $folderBukti = __DIR__ . '/../assets/bukti_pembayaran/';
+
+                    if (
+                        !is_dir($folderBukti) &&
+                        !mkdir($folderBukti, 0755, true) &&
+                        !is_dir($folderBukti)
+                    ) {
+                        throw new Exception('Folder bukti pembayaran gagal dibuat.');
+                    }
+
+                    $ekstensiBukti = [
+                        'image/jpeg' => 'jpg',
+                        'image/png' => 'png',
+                        'image/webp' => 'webp'
+                    ];
+
+                    $mimeBukti = (new finfo(FILEINFO_MIME_TYPE))
+                        ->file($_FILES['bukti_pembayaran']['tmp_name']);
+
+                    if (!isset($ekstensiBukti[$mimeBukti])) {
+                        throw new Exception('Format bukti pembayaran tidak valid.');
+                    }
+
+                    $namaFileBukti = 'bukti_' . date('YmdHis') . '_' .
+                        bin2hex(random_bytes(5)) . '.' . $ekstensiBukti[$mimeBukti];
+
+                    $buktiPembayaranTemp = $folderBukti . $namaFileBukti;
+
+                    if (!move_uploaded_file(
+                        $_FILES['bukti_pembayaran']['tmp_name'],
+                        $buktiPembayaranTemp
+                    )) {
+                        throw new Exception('Bukti pembayaran gagal diunggah.');
+                    }
+
+                    $buktiPembayaranPath = 'assets/bukti_pembayaran/' . $namaFileBukti;
+                }
+
                 /* INSERT PEMBAYARAN */
 
-                // Buat ID pembayaran dengan nomor urut gabungan tunai/non-tunai.
                 $hasilIDPembayaran = buatIdPembayaran($conn, $methodDb);
                 $idPembayaran = $hasilIDPembayaran['id'];
                 $namaKunciPembayaran = $hasilIDPembayaran['lock'];
 
-                $cashReceivedDb = $method === 'tunai'
-                    ? $cashReceived
-                    : null;
-
-                $changeDb = $method === 'tunai'
-                    ? $change
-                    : null;
-
+                // Simpan pembayaran tanpa kolom uang diterima dan kembalian.
+                // tanggal_bayar menggunakan DEFAULT CURRENT_TIMESTAMP.
                 $stmt = mysqli_prepare(
                     $conn,
                     "INSERT INTO pembayaran
@@ -568,26 +547,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         id_pembayaran,
                         id_pesanan,
                         metode,
-                        jenis,
                         jumlah_bayar,
-                        uang_diterima,
-                        kembalian,
-                        status_bayar
+                        status_bayar,
+                        bukti_pembayaran
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'ssssiiis',
+                    'sssiss',
                     $idPembayaran,
                     $orderId,
                     $methodDb,
-                    $transferDb,
                     $total,
-                    $cashReceivedDb,
-                    $changeDb,
-                    $paymentStatus
+                    $paymentStatus,
+                    $buktiPembayaranPath
                 );
 
                 mysqli_stmt_execute($stmt);
@@ -598,20 +573,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 mysqli_commit($conn);
 
+                lepasKunciIdPesanan($conn, 'sempat_id_pesanan');
+                $idPesananLockHeld = false;
+
                 lepasKunciPembayaran($conn, $namaKunciPembayaran);
                 $namaKunciPembayaran = null;
 
                 $_SESSION[$cartKey] = [];
 
                 redirectWithMessage(
-                    'antrean_pesanan.php',
+                    'riwayat_transaksi.php',
                     'success',
-                    'Pesanan ' . $code . ' berhasil dicatat.'
+                    'Pesanan ' . $code . ' berhasil dibuat dan menunggu konfirmasi pembayaran.'
                 );
 
             } catch (Throwable $e) {
 
                 mysqli_rollback($conn);
+
+                if ($idPesananLockHeld) {
+                    lepasKunciIdPesanan($conn, 'sempat_id_pesanan');
+                    $idPesananLockHeld = false;
+                }
+
+                if (!empty($buktiPembayaranTemp) && is_file($buktiPembayaranTemp)) {
+                    unlink($buktiPembayaranTemp);
+                }
 
                 if (!empty($namaKunciPembayaran)) {
                     lepasKunciPembayaran($conn, $namaKunciPembayaran);
@@ -732,24 +719,6 @@ foreach ($_SESSION[$cartKey] as $index => $item) {
 }
 
 $cartItemCount = count($cartRows);
-
-/* HITUNG KEMBALIAN UNTUK DITAMPILKAN SETELAH TOMBOL DITEKAN */
-if ($showChange) {
-    $selectedMethod = $_POST['metode'] ?? '';
-
-    if ($selectedMethod !== 'tunai') {
-        $error = 'Perhitungan kembalian hanya tersedia untuk pembayaran tunai.';
-        $showChange = false;
-    } elseif ($cashReceivedForDisplay === '' || !ctype_digit($cashReceivedForDisplay)) {
-        $error = 'Masukkan nominal uang pembeli menggunakan angka yang valid.';
-        $showChange = false;
-    } elseif ((int)$cashReceivedForDisplay < $total) {
-        $error = 'Uang yang diterima belum mencukupi total pembayaran.';
-        $showChange = false;
-    } else {
-        $changeAmount = (int)$cashReceivedForDisplay - $total;
-    }
-}
 ?>
 
 <!DOCTYPE html>
@@ -1412,7 +1381,6 @@ if ($showChange) {
         .member-search-area,
         .non-member-name,
         .noncash-payment-area,
-        .cash-payment-area,
         .qris-confirmation {
             display: none;
         }
@@ -1426,30 +1394,12 @@ if ($showChange) {
             display: block;
         }
 
-        .panel:has(input[name="metode"][value="tunai"]:checked) .cash-payment-area {
-            display: block;
-        }
-
         .panel:has(input[name="metode"][value="non_tunai"]:checked) .noncash-payment-area {
             display: block;
         }
 
         .noncash-payment-area:has(input[name="jenis_transfer"]:checked) .qris-confirmation {
             display: block;
-        }
-
-        .cash-payment-area button[name="action"][value="calculate_change"] {
-            margin-top: 10px;
-            width: 100%;
-        }
-
-        .change-result {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-top: 12px;
-            border-color: #b9d8bd;
-            background: #f1f8f1;
         }
 
         .change-result strong {
@@ -1561,7 +1511,7 @@ if ($showChange) {
                             <span class="eyebrow">MENU SEMPAT</span>
                             <h2>Pilih Menu</h2>
                             <p class="muted">
-                                Cari dan pilih menu untuk pesanan pelanggan.
+                                Cari menu anadalan kamu disini bup!
                             </p>
                         </div>
 
@@ -1672,7 +1622,7 @@ if ($showChange) {
                         <div class="cashier-empty-menu">
 
                             <p>
-                                Menu tidak ditemukan atau stok sedang habis.
+                                Yah, menunya ngga ada atau stoknya lagi habis, bup.
                             </p>
 
                         </div>
@@ -1960,7 +1910,7 @@ if ($showChange) {
                     <?php elseif ($selectedMenuId !== ''): ?>
 
                         <div class="alert-error">
-                            Menu tidak tersedia atau stoknya habis.
+                            Yah, menunya ngga ada atau stoknya lagi habis, bup.
                         </div>
 
                     <?php endif; ?>
@@ -1975,7 +1925,7 @@ if ($showChange) {
                     <div class="cashier-section-heading">
 
                         <div>
-                            <span class="eyebrow">PESANAN PELANGGAN</span>
+                            <span class="eyebrow">PESANAN KAMU BUP</span>
                             <h2>Keranjang</h2>
                         </div>
 
@@ -2189,52 +2139,12 @@ if ($showChange) {
 
                     <h2>Simpan Transaksi</h2>
 
-                        <div class="member-search-area">
-                            <label for="memberSearch">Cari Member</label>
-                            <form method="GET" class="cashier-search-form member-search-form">
-                                <input type="hidden" name="cari_menu" value="<?= e($menuQuery); ?>">
-                                <input type="hidden" name="pilih_menu" value="<?= e($selectedMenuId); ?>">
-                                <input type="hidden" name="jenis_pelanggan" value="member">
-                                <input
-                                    class="form-control"
-                                    type="search"
-                                    id="memberSearch"
-                                    name="cari_member"
-                                    value="<?= e($memberQuery); ?>"
-                                    placeholder="Cari nama, email, atau nomor HP member..."
-                                >
-                                <button type="submit" class="btn btn-dark">Cari</button>
-                            </form>
-
-                            <?php if ($memberQuery !== ''): ?>
-                                <?php if ($memberResults): ?>
-                                    <p class="muted member-result-title">Hasil pencarian member:</p>
-                                    <ul class="member-pick-list">
-                                        <?php foreach ($memberResults as $member): ?>
-                                            <li>
-                                                <label>
-                                                    <input
-                                                        type="radio"
-                                                        name="id_user"
-                                                        form="cashierCheckoutForm"
-                                                        value="<?= (int)$member['id_user']; ?>"
-                                                    >
-                                                    <span>
-                                                        <strong><?= e($member['nama']); ?></strong>
-                                                        <small><?= e($member['email']); ?> · <?= e($member['no_hp'] ?? '-'); ?></small>
-                                                    </span>
-                                                </label>
-                                            </li>
-                                        <?php endforeach; ?>
-                                    </ul>
-                                <?php else: ?>
-                                    <p class="muted">Member tidak ditemukan.</p>
-                                <?php endif; ?>
-                            <?php endif; ?>
-                        </div>
+                        <p class="muted">
+                            Pesanan atas nama <strong><?= e($namaPelanggan); ?></strong>
+                        </p>
 
 
-                    <form method="POST" id="cashierCheckoutForm">
+                    <form method="POST" id="customerCheckoutForm" enctype="multipart/form-data">
 
                         <input
                             type="hidden"
@@ -2244,28 +2154,14 @@ if ($showChange) {
 
 
                         <div class="form-group">
-                            <div class="">
-                                <label>Nama Lengkap</label>
-                                    <input type="text" name="nama" placeholder="Masukkan nama">
-
-                                <label>
-                                    <input type="radio" name="jenis_pelanggan" value="non_member" required <?= $customerKindQuery === 'non_member' ? 'checked' : ''; ?>>
-                                    Non-member
-                                </label>
-                            </div>
-                        </div>
-
-                        <label>Jenis Pelanggan</label>
-                        <div class="non-member-name form-group">
-                            <label>Nama Non-member</label>
+                            <label>Atas Nama</label>
                             <input
+                                type="text"
+                                value="<?= e($namaPelanggan); ?>"
                                 class="form-control"
-                                name="nama_pemesan"
-                                maxlength="100"
-                                placeholder="Nama pelanggan"
+                                readonly
                             >
                         </div>
-
 
                         <div class="form-group">
 
@@ -2319,15 +2215,20 @@ if ($showChange) {
                                     alt="QRIS dummy SEMPAT Coffee"
                                 >
 
-                                <label class="payment-confirm-check">
+                                <div class="form-group" style="margin-top: 15px;">
+                                    <label for="bukti_pembayaran">Upload Bukti Pembayaran</label>
                                     <input
-                                        type="checkbox"
-                                        name="pembayaran_diterima"
-                                        value="1"
-                                        <?= isset($_POST['pembayaran_diterima']) ? 'checked' : ''; ?>
+                                        type="file"
+                                        id="bukti_pembayaran"
+                                        name="bukti_pembayaran"
+                                        class="form-control"
+                                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                                     >
-                                    Pembayaran sudah diterima dan diperiksa.
-                                </label>
+                                    <small class="muted">
+                                        Wajib untuk pembayaran non-tunai. Format JPG, PNG, atau WEBP, maksimal 3 MB.
+                                    </small>
+                                </div>
+
                             </div>
                         </div>
 
@@ -2344,42 +2245,17 @@ if ($showChange) {
                         <div class="notice">
 
                             <p>
-                                Untuk pembayaran tunai, masukkan nominal uang yang diterima.
-                                Tekan tombol Hitung Kembalian untuk melihat nominal kembalian sebelum menyimpan transaksi.
+                                Untuk pembayaran tunai, silahkan lakukan pembayaran di kasir.
                             </p>
 
                         </div>
 
-
-                        <div class="cash-payment-area form-group">
-                            <label>Uang Diterima dari Pembeli</label>
-                            <input
-                                class="form-control"
-                                type="number"
-                                name="uang_diterima"
-                                min="0"
-                                step="1"
-                                placeholder="Masukkan nominal uang pembeli"
-                                value="<?= e($cashReceivedForDisplay); ?>"
-                            >
-                            <button class="btn btn-dark" type="submit" name="action" value="calculate_change">Hitung Kembalian</button>
-
-                            <?php if ($showChange && $changeAmount !== null): ?>
-                                <div class="notice change-result">
-                                    <span>Kembalian</span>
-                                    <strong><?= rupiah($changeAmount); ?></strong>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-
-
                         <div class="notice">
 
-                            Untuk pembayaran non-tunai, pilih kanal pembayaran,
-                            periksa dana yang diterima, lalu centang konfirmasi pembayaran.
+                            Untuk pembayaran non-tunai, unggah bukti pembayaran. Kasir akan memeriksa
+                            bukti tersebut sebelum pesanan diproses.
 
                         </div>
-
 
                         <button
                             class="btn btn-primary btn-block"
@@ -2388,7 +2264,7 @@ if ($showChange) {
                             value="checkout"
                             <?= !$cartRows ? 'disabled' : ''; ?>
                         >
-                            Simpan dan Proses Pesanan ❤️
+                            PESAN 
                         </button>
 
                     </form>
