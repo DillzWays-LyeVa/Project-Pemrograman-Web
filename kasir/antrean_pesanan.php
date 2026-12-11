@@ -206,8 +206,6 @@ $sql = "
         p.*,
         b.metode,
         b.jumlah_bayar,
-        b.uang_diterima,
-        b.kembalian,
         b.status_bayar
 
     FROM pesanan p
