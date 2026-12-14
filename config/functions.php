@@ -430,4 +430,37 @@ function lepasKunciIdPesanan(mysqli $conn, string $namaKunci): void
     }
 }
 
+
+// POIN -- Menghitung poin yang diperoleh pelanggan
+function hitungPoinDiperoleh($totalBelanja, $idUser)
+{
+    // Non-member tidak mendapatkan poin
+    if (empty($idUser)) {
+        return 0;
+    }
+
+    // Setiap belanja Rp10 mendapatkan 1 poin
+    return (int) floor($totalBelanja / 10);
+}
+
+
+// Menghitung potongan harga dari poin
+function hitungPotonganPoin($poinDigunakan)
+{
+    // 1 poin = Rp1
+    return max(0, (int) $poinDigunakan);
+}
+
+
+// Membatasi jumlah poin yang boleh digunakan
+function batasiPoinDigunakan($poinDiminta, $saldoPoin, $totalBelanja)
+{
+    $poinDiminta = max(0, (int) $poinDiminta);
+
+    return min(
+        $poinDiminta,
+        (int) $saldoPoin,
+        (int) $totalBelanja
+    );
+}
 ?>
