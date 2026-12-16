@@ -14,8 +14,16 @@ if (!isset($_SESSION[$cartKey])) {
 $error = '';
 $memberResults = [];
 $showChange = false;
+$showPointsResult = false;
+$pointsApplied = (($_POST['poin_sudah_diterapkan'] ?? '') === '1');
+$pointsPreviewApplied = 0;
+$pointsDiscountPreview = 0;
+$checkoutTotalPreview = 0;
 $changeAmount = null;
 $cashReceivedForDisplay = trim($_POST['uang_diterima'] ?? '');
+$selectedCustomerKind = $_POST['jenis_pelanggan'] ?? ($_GET['jenis_pelanggan'] ?? '');
+$selectedMemberId = trim((string)($_POST['id_user'] ?? ''));
+$nonMemberName = trim($_POST['nama_pemesan'] ?? '');
 
 $memberQuery = trim($_GET['cari_member'] ?? '');
 $customerKindQuery = $_GET['jenis_pelanggan'] ?? '';
@@ -33,7 +41,7 @@ if ($memberQuery !== '') {
 
     $stmt = mysqli_prepare(
         $conn,
-        "SELECT id_user, nama, email, no_hp
+        "SELECT id_user, nama, email, no_hp, poin
          FROM users
          WHERE role = 'pelanggan'
          AND (nama LIKE ? OR email LIKE ? OR no_hp LIKE ?)
@@ -71,9 +79,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['action'] ?? '';
 
+    /* TERAPKAN POIN TANPA MENYIMPAN TRANSAKSI */
+
+    if ($action === 'apply_points') {
+        $showPointsResult = true;
+        $pointsApplied = true;
+    }
+
     /* TAMPILKAN PERHITUNGAN KEMBALIAN TANPA MENYIMPAN TRANSAKSI */
 
-    if ($action === 'calculate_change') {
+    elseif ($action === 'calculate_change') {
         $showChange = true;
     }
 
@@ -244,6 +259,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     elseif ($action === 'checkout') {
 
+        // Validasi pelanggan hanya dijalankan saat tombol Simpan Transaksi diklik.
+        // Tombol Hitung Kembalian hanya menghitung kembalian dan tidak memvalidasi checkout.
         $kind = $_POST['jenis_pelanggan'] ?? '';
         $customerName = trim($_POST['nama_pemesan'] ?? '');
 
@@ -253,6 +270,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $method = $_POST['metode'] ?? '';
         $transferType = $_POST['jenis_transfer'] ?? '';
         $paymentConfirmed = isset($_POST['pembayaran_diterima']);
+        $pointsRequested = (int)($_POST['poin_digunakan'] ?? 0);
+        $pointsWereApplied = (($_POST['poin_sudah_diterapkan'] ?? '') === '1');
+        if ($pointsRequested > 0 && !$pointsWereApplied) {
+            $error = 'Klik tombol Gunakan Poin terlebih dahulu sebelum menyimpan transaksi.';
+        }
 
         $cashReceivedInput = trim($_POST['uang_diterima'] ?? '');
         $cashReceived = null;
@@ -422,32 +444,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
 
+                /* VALIDASI DAN HITUNG POIN MEMBER */
+
+                $pointsBalance = 0;
+                $pointsDiscount = 0;
+                $totalBayar = $total;
+                $pointsEarned = 0;
+
+                if ($kind === 'member') {
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT nama, poin
+                         FROM users
+                         WHERE id_user = ?
+                         AND role = 'pelanggan'
+                         FOR UPDATE"
+                    );
+
+                    mysqli_stmt_bind_param($stmt, 's', $userId);
+                    mysqli_stmt_execute($stmt);
+                    $lockedMember = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+                    mysqli_stmt_close($stmt);
+
+                    if (!$lockedMember) {
+                        throw new Exception('Data member tidak ditemukan.');
+                    }
+
+                    $customerName = $lockedMember['nama'];
+                    $pointsBalance = (int)$lockedMember['poin'];
+
+                    if ($pointsRequested < 0) {
+                        throw new Exception('Jumlah poin yang digunakan tidak valid.');
+                    }
+
+                    if ($pointsRequested > $pointsBalance) {
+                        throw new Exception(
+                            'Poin tidak mencukupi. Saldo tersedia: ' .
+                            number_format($pointsBalance, 0, ',', '.') . ' poin.'
+                        );
+                    }
+
+                    if ($pointsRequested > $total) {
+                        throw new Exception('Poin yang digunakan tidak boleh melebihi subtotal pesanan.');
+                    }
+
+                    $pointsDiscount = $pointsRequested; // 1 poin = Rp1
+                    $totalBayar = $total - $pointsDiscount;
+                    $pointsEarned = (int)floor($totalBayar / 10);
+                } else {
+                    $pointsRequested = 0;
+                }
+
                 /* HITUNG KEMBALIAN */
 
-                if ($method === 'tunai' && $cashReceived < $total) {
-
+                if ($method === 'tunai' && $cashReceived < $totalBayar) {
                     throw new Exception(
-                        'Uang pembeli kurang dari total pembayaran. Total: ' .
-                        rupiah($total) . '.'
+                        'Uang pembeli kurang dari total pembayaran. Total setelah potongan poin: ' .
+                        rupiah($totalBayar) . '.'
                     );
                 }
 
                 $change = $method === 'tunai'
-                    ? $cashReceived - $total
+                    ? $cashReceived - $totalBayar
                     : null;
 
 
                 /* DATA PESANAN */
 
-                $code = 'SP-' . date('ymd') . '-' .
-                    strtoupper(bin2hex(random_bytes(3)));
+                $code = buatIdPesanan($conn);
 
                 $orderStatus = 'diproses';
                 $paymentStatus = 'diterima';
 
                 // Kolom metode pada database masih memakai enum tunai/transfer.
                 $methodDb = $method === 'non_tunai' ? 'transfer' : 'tunai';
-                $transferDb = $method === 'non_tunai' ? $transferType : null;
 
 
                 /* INSERT PESANAN */
@@ -461,24 +531,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         nama_pemesan,
                         tipe_pesanan,
                         total_harga,
-                        status_pesanan
+                        status_pesanan,
+                        poin_didapat,
+                        poin_digunakan
                     )
-                    VALUES (?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'ssssis',
+                    'ssssisii',
                     $code,
                     $userId,
                     $customerName,
                     $orderType,
-                    $total,
-                    $orderStatus
+                    $totalBayar,
+                    $orderStatus,
+                    $pointsEarned,
+                    $pointsRequested
                 );
 
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
+
+                // Poin yang dipakai dipotong dalam transaksi yang sama.
+                // Poin baru hanya dicatat di pesanan dan diberikan saat status selesai.
+                if ($kind === 'member' && $pointsRequested > 0) {
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE users
+                         SET poin = poin - ?
+                         WHERE id_user = ?
+                         AND poin >= ?"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $stmt,
+                        'isi',
+                        $pointsRequested,
+                        $userId,
+                        $pointsRequested
+                    );
+
+                    mysqli_stmt_execute($stmt);
+
+                    if (mysqli_stmt_affected_rows($stmt) !== 1) {
+                        mysqli_stmt_close($stmt);
+                        throw new Exception('Saldo poin berubah. Silakan ulangi transaksi.');
+                    }
+
+                    mysqli_stmt_close($stmt);
+                }
 
                 // id_pesanan bertipe VARCHAR, jadi gunakan kode pesanan langsung.
                 $orderId = $code;
@@ -581,19 +684,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 /* INSERT PEMBAYARAN */
 
-                // Buat ID pembayaran dengan nomor urut gabungan tunai/non-tunai.
+                // ID pembayaran tetap dibuat otomatis.
                 $hasilIDPembayaran = buatIdPembayaran($conn, $methodDb);
                 $idPembayaran = $hasilIDPembayaran['id'];
                 $namaKunciPembayaran = $hasilIDPembayaran['lock'];
 
-                $cashReceivedDb = $method === 'tunai'
-                    ? $cashReceived
-                    : null;
-
-                $changeDb = $method === 'tunai'
-                    ? $change
-                    : null;
-
+                // Uang diterima dan kembalian hanya dihitung di halaman kasir.
+                // Keduanya tidak disimpan karena kolomnya sudah dihapus dari database.
                 $stmt = mysqli_prepare(
                     $conn,
                     "INSERT INTO pembayaran
@@ -601,31 +698,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         id_pembayaran,
                         id_pesanan,
                         metode,
-                        jenis,
                         jumlah_bayar,
-                        uang_diterima,
-                        kembalian,
                         status_bayar
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'ssssiiis',
+                    'sssis',
                     $idPembayaran,
                     $orderId,
                     $methodDb,
-                    $transferDb,
-                    $total,
-                    $cashReceivedDb,
-                    $changeDb,
+                    $totalBayar,
                     $paymentStatus
                 );
 
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
-
 
                 /* SELESAI */
 
@@ -659,38 +749,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
 /* =========================================
-   PENCARIAN MENU
+   KATEGORI DAN DAFTAR MENU
 ========================================= */
 
-$menus = null;
+// Ambil kategori aktif untuk tombol filter.
+$categoryResult = mysqli_query(
+    $conn,
+    "SELECT nama_kategori
+     FROM kategori_menu
+     WHERE aktif = 1
+     ORDER BY nama_kategori ASC"
+);
 
-if ($menuQuery !== '') {
-
-    $menuKeyword = '%' . $menuQuery . '%';
-
-    $menuStmt = mysqli_prepare(
-        $conn,
-        "SELECT id_menu, nama_menu, kategori, harga, stok, foto
-         FROM menu
-         WHERE status = 'tersedia'
-         AND stok > 0
-         AND (nama_menu LIKE ? OR kategori LIKE ?)
-         ORDER BY nama_menu
-         LIMIT 30"
-    );
-
-    mysqli_stmt_bind_param(
-        $menuStmt,
-        'ss',
-        $menuKeyword,
-        $menuKeyword
-    );
-
-    mysqli_stmt_execute($menuStmt);
-
-    $menus = mysqli_stmt_get_result($menuStmt);
+if (!$categoryResult) {
+    die('Gagal mengambil kategori menu: ' . mysqli_error($conn));
 }
 
+$menuCategories = [];
+while ($categoryRow = mysqli_fetch_assoc($categoryResult)) {
+    $menuCategories[] = $categoryRow['nama_kategori'];
+}
+
+// Tampilkan seluruh menu tersedia secara default.
+// Pencarian dan filter kategori dapat digunakan bersamaan.
+$menuKeyword = '%' . $menuQuery . '%';
+$selectedCategory = trim($_GET['kategori'] ?? '');
+
+$menuStmt = mysqli_prepare(
+    $conn,
+    "SELECT
+        m.id_menu,
+        m.nama_menu,
+        m.kategori,
+        m.harga,
+        m.stok,
+        m.foto,
+        m.deskripsi,
+        COALESCE(k.nama_kategori, m.kategori) AS nama_kategori_tampil
+     FROM menu AS m
+     LEFT JOIN kategori_menu AS k
+        ON CONVERT(m.kategori USING utf8mb4) COLLATE utf8mb4_unicode_ci
+        = CONVERT(k.nama_kategori USING utf8mb4) COLLATE utf8mb4_unicode_ci
+     WHERE m.status = 'tersedia'
+       AND m.stok > 0
+       AND (? = '' OR m.nama_menu LIKE ? OR m.kategori LIKE ?)
+       AND (? = '' OR CONVERT(m.kategori USING utf8mb4) COLLATE utf8mb4_unicode_ci
+            = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+     ORDER BY
+        COALESCE(k.id_kategori, 999999) ASC,
+        m.kategori ASC,
+        m.nama_menu ASC"
+);
+
+mysqli_stmt_bind_param(
+    $menuStmt,
+    'sssss',
+    $menuQuery,
+    $menuKeyword,
+    $menuKeyword,
+    $selectedCategory,
+    $selectedCategory
+);
+
+mysqli_stmt_execute($menuStmt);
+$menus = mysqli_stmt_get_result($menuStmt);
+
+$menuList = [];
+while ($menuRow = mysqli_fetch_assoc($menus)) {
+    $menuList[] = $menuRow;
+}
 
 /* =========================================
    DETAIL MENU TERPILIH
@@ -766,6 +893,36 @@ foreach ($_SESSION[$cartKey] as $index => $item) {
 
 $cartItemCount = count($cartRows);
 
+/* PREVIEW POTONGAN POIN SETELAH TOMBOL GUNAKAN POIN DIKLIK */
+$checkoutTotalPreview = $total;
+if ($pointsApplied && $selectedCustomerKind === 'member') {
+    $pointsPreviewApplied = max(0, (int)($_POST['poin_digunakan'] ?? 0));
+    $previewMemberId = trim((string)($_POST['id_user'] ?? ''));
+    if ($previewMemberId !== '' && $pointsPreviewApplied > 0) {
+        $previewStmt = mysqli_prepare(
+            $conn,
+            "SELECT poin FROM users WHERE id_user = ? AND role = 'pelanggan' LIMIT 1"
+        );
+        mysqli_stmt_bind_param($previewStmt, 's', $previewMemberId);
+        mysqli_stmt_execute($previewStmt);
+        $previewMember = mysqli_fetch_assoc(mysqli_stmt_get_result($previewStmt));
+        mysqli_stmt_close($previewStmt);
+        if ($previewMember && $pointsPreviewApplied <= (int)$previewMember['poin'] && $pointsPreviewApplied <= $total) {
+            $pointsDiscountPreview = $pointsPreviewApplied;
+            $checkoutTotalPreview = $total - $pointsDiscountPreview;
+        } elseif ($showPointsResult) {
+            $error = 'Poin yang digunakan melebihi saldo member atau subtotal pesanan.';
+            $pointsApplied = false;
+        }
+    } elseif ($showPointsResult && $previewMemberId === '') {
+        $error = 'Pilih member terlebih dahulu sebelum menggunakan poin.';
+        $pointsApplied = false;
+    }
+} elseif ($pointsApplied && (int)($_POST['poin_digunakan'] ?? 0) > 0 && $showPointsResult) {
+    $error = 'Poin hanya dapat digunakan oleh member.';
+    $pointsApplied = false;
+}
+
 /* HITUNG KEMBALIAN UNTUK DITAMPILKAN SETELAH TOMBOL DITEKAN */
 if ($showChange) {
     $selectedMethod = $_POST['metode'] ?? '';
@@ -776,11 +933,44 @@ if ($showChange) {
     } elseif ($cashReceivedForDisplay === '' || !ctype_digit($cashReceivedForDisplay)) {
         $error = 'Masukkan nominal uang pembeli menggunakan angka yang valid.';
         $showChange = false;
-    } elseif ((int)$cashReceivedForDisplay < $total) {
-        $error = 'Uang yang diterima belum mencukupi total pembayaran.';
-        $showChange = false;
     } else {
-        $changeAmount = (int)$cashReceivedForDisplay - $total;
+        $pointsPreview = (($_POST['poin_sudah_diterapkan'] ?? '') === '1')
+            ? max(0, (int)($_POST['poin_digunakan'] ?? 0))
+            : 0;
+        $memberPreviewId = trim((string)($_POST['id_user'] ?? ''));
+        $discountPreview = 0;
+
+        if (($_POST['jenis_pelanggan'] ?? '') === 'member' && $memberPreviewId !== '' && $pointsPreview > 0) {
+            $previewStmt = mysqli_prepare(
+                $conn,
+                "SELECT poin FROM users
+                 WHERE id_user = ? AND role = 'pelanggan'
+                 LIMIT 1"
+            );
+            mysqli_stmt_bind_param($previewStmt, 's', $memberPreviewId);
+            mysqli_stmt_execute($previewStmt);
+            $previewMember = mysqli_fetch_assoc(mysqli_stmt_get_result($previewStmt));
+            mysqli_stmt_close($previewStmt);
+
+            if (!$previewMember || $pointsPreview > (int)$previewMember['poin'] || $pointsPreview > $total) {
+                $error = 'Poin yang digunakan melebihi saldo atau subtotal pesanan.';
+                $showChange = false;
+            } else {
+                $discountPreview = $pointsPreview;
+            }
+        } elseif ($pointsPreview > 0) {
+            $error = 'Poin hanya dapat digunakan oleh member.';
+            $showChange = false;
+        }
+
+        $totalPreview = $total - $discountPreview;
+
+        if ($showChange && (int)$cashReceivedForDisplay < $totalPreview) {
+            $error = 'Uang yang diterima belum mencukupi total pembayaran setelah potongan poin.';
+            $showChange = false;
+        } elseif ($showChange) {
+            $changeAmount = (int)$cashReceivedForDisplay - $totalPreview;
+        }
     }
 }
 ?>
@@ -960,11 +1150,65 @@ if ($showChange) {
             font-size: 13px;
         }
 
+        .cashier-category-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin: 4px 0 22px;
+        }
+
+        .cashier-category-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 9px 15px;
+            border: 1px solid #dfd1c1;
+            border-radius: 22px;
+            background: #fff;
+            color: var(--coffee);
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: 0.2s ease;
+        }
+
+        .cashier-category-button:hover,
+        .cashier-category-button.active {
+            border-color: var(--coffee-dark);
+            background: var(--coffee-dark);
+            color: #fff;
+        }
+
+        /* Area menu menampilkan sekitar 2 baris; menu lainnya dapat discroll. */
+        .cashier-menu-scroll {
+            max-height: 455px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            margin-top: 20px;
+            padding: 3px 8px 8px 2px;
+            scrollbar-width: thin;
+            scrollbar-color: #c5a98d #f3eadf;
+        }
+
+        .cashier-menu-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .cashier-menu-scroll::-webkit-scrollbar-track {
+            background: #f3eadf;
+            border-radius: 10px;
+        }
+
+        .cashier-menu-scroll::-webkit-scrollbar-thumb {
+            background: #c5a98d;
+            border-radius: 10px;
+        }
+
         .cashier-product-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            align-content: start;
             gap: 13px;
-            margin-top: 15px;
         }
 
         .cashier-product-card {
@@ -998,10 +1242,23 @@ if ($showChange) {
         }
 
         .cashier-product-name {
-            padding: 12px;
+            padding: 12px 12px 4px;
             font-size: 13px;
             font-weight: 700;
             line-height: 1.45;
+        }
+
+        .cashier-product-price {
+            padding: 0 12px;
+            color: var(--caramel);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .cashier-product-stock {
+            padding: 5px 12px 12px;
+            color: var(--muted);
+            font-size: 10px;
         }
 
         .cashier-no-image {
@@ -1223,6 +1480,48 @@ if ($showChange) {
             text-align: center;
         }
 
+        .points-apply-row {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+        }
+
+        .points-apply-row .form-control {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .points-apply-button {
+            flex: 0 0 auto;
+            white-space: nowrap;
+            padding-left: 18px;
+            padding-right: 18px;
+        }
+
+        .points-summary > div {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 5px 0;
+        }
+
+        .points-summary hr {
+            border: 0;
+            border-top: 1px solid #eadccf;
+            margin: 12px 0;
+        }
+
+        .points-summary .points-total-line {
+            font-size: 1.05em;
+            font-weight: 700;
+        }
+
+        .points-applied-notice {
+            margin-top: 10px;
+            color: #236b35;
+        }
+
         .cashier-cart-subtotal {
             grid-column: 1 / -1;
             display: flex;
@@ -1303,7 +1602,17 @@ if ($showChange) {
             }
         }
 
+        @media (max-width: 900px) {
+            .cashier-product-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
         @media (max-width: 700px) {
+            .cashier-product-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
             .admin-main {
                 padding: 22px 16px;
             }
@@ -1548,6 +1857,12 @@ if ($showChange) {
             }
         }
 
+        @media (max-width: 380px) {
+            .cashier-product-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
     </style>
 
 </head>
@@ -1610,8 +1925,13 @@ if ($showChange) {
                             name="cari_menu"
                             class="form-control"
                             value="<?= e($menuQuery); ?>"
-                            placeholder="Cari nama menu atau kategori..."
-                            required
+                            placeholder="Cari nama menu..."
+                        >
+
+                        <input
+                            type="hidden"
+                            name="kategori"
+                            value="<?= e($selectedCategory); ?>"
                         >
 
                         <button type="submit" class="btn btn-dark">
@@ -1620,96 +1940,112 @@ if ($showChange) {
 
                     </form>
 
+                    <!-- FILTER KATEGORI -->
+                    <div class="cashier-category-filters">
+                        <a
+                            href="transaksi_baru.php<?= $menuQuery !== '' ? '?cari_menu=' . urlencode($menuQuery) : ''; ?>"
+                            class="cashier-category-button <?= $selectedCategory === '' ? 'active' : ''; ?>"
+                        >
+                            Semua
+                        </a>
 
-                    <?php if ($menuQuery === ''): ?>
+                        <?php foreach ($menuCategories as $category): ?>
+                            <a
+                                href="transaksi_baru.php?kategori=<?= urlencode($category); ?><?= $menuQuery !== '' ? '&cari_menu=' . urlencode($menuQuery) : ''; ?>"
+                                class="cashier-category-button <?= $selectedCategory === $category ? 'active' : ''; ?>"
+                            >
+                                <?= e($category); ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <?php if (empty($menuList)): ?>
 
                         <div class="cashier-empty-menu">
-
                             <p>
-                                Cari nama menu terlebih dahulu.
+                                <?= $menuQuery !== ''
+                                    ? 'Menu yang cocok tidak ditemukan atau stok sedang habis.'
+                                    : 'Belum ada menu tersedia.'; ?>
                             </p>
-
-                        </div>
-
-                    <?php elseif ($menus && mysqli_num_rows($menus) > 0): ?>
-
-                        <p class="muted cashier-result-label">
-
-                            Hasil pencarian untuk
-                            <strong><?= e($menuQuery); ?></strong>
-
-                        </p>
-
-
-                        <div class="cashier-product-grid">
-
-                            <?php while ($m = mysqli_fetch_assoc($menus)): ?>
-
-                                <?php
-                                $foto = trim($m['foto'] ?? '');
-
-                                if ($foto !== '' && !preg_match('#^https?://#i', $foto)) {
-                                    $foto = ltrim($foto, '/');
-
-                                    if (
-                                        strpos($foto, '/') === false &&
-                                        strpos($foto, '../') !== 0
-                                    ) {
-                                        $foto = '../assets/image/' . $foto;
-                                    } else {
-                                        $foto = '../' . ltrim(
-                                            preg_replace('#^(\.\./)+#', '', $foto),
-                                            '/'
-                                        );
-                                    }
-                                }
-                                ?>
-
-                                <a
-                                    href="transaksi_baru.php?cari_menu=<?= urlencode($menuQuery); ?>&cari_member=<?= urlencode($memberQuery); ?>&pilih_menu=<?= e($m['id_menu']); ?>"
-                                    class="cashier-product-card <?= $selectedMenuId === (string) $m['id_menu'] ? 'active' : ''; ?>"
-                                >
-
-                                    <div class="cashier-product-image">
-
-                                        <?php if ($foto !== ''): ?>
-
-                                            <img
-                                                src="<?= e($foto); ?>"
-                                                alt="<?= e($m['nama_menu']); ?>"
-                                            >
-
-                                        <?php else: ?>
-
-                                            <div class="cashier-no-image">
-                                                <span>SEMPAT</span>
-                                                <small>Coffee</small>
-                                            </div>
-
-                                        <?php endif; ?>
-
-                                    </div>
-
-                                    <div class="cashier-product-name">
-
-                                        <?= e($m['nama_menu']); ?>
-
-                                    </div>
-
-                                </a>
-
-                            <?php endwhile; ?>
-
                         </div>
 
                     <?php else: ?>
 
-                        <div class="cashier-empty-menu">
+                        <div class="cashier-menu-scroll">
+                            <div class="cashier-product-grid">
 
-                            <p>
-                                Menu tidak ditemukan atau stok sedang habis.
-                            </p>
+                                <?php foreach ($menuList as $m): ?>
 
+                                        <?php
+                                        $foto = trim($m['foto'] ?? '');
+
+                                        if ($foto !== '' && !preg_match('#^https?://#i', $foto)) {
+                                            $foto = ltrim($foto, '/');
+
+                                            if (
+                                                strpos($foto, '/') === false &&
+                                                strpos($foto, '../') !== 0
+                                            ) {
+                                                $foto = '../assets/image/' . $foto;
+                                            } else {
+                                                $foto = '../' . ltrim(
+                                                    preg_replace('#^(\.\./)+#', '', $foto),
+                                                    '/'
+                                                );
+                                            }
+                                        }
+
+                                        $menuUrl = 'transaksi_baru.php?pilih_menu=' . urlencode($m['id_menu']);
+                                        if ($selectedCategory !== '') {
+                                            $menuUrl .= '&kategori=' . urlencode($selectedCategory);
+                                        }
+                                        if ($menuQuery !== '') {
+                                            $menuUrl .= '&cari_menu=' . urlencode($menuQuery);
+                                        }
+                                        if ($memberQuery !== '') {
+                                            $menuUrl .= '&cari_member=' . urlencode($memberQuery);
+                                        }
+                                        ?>
+
+                                        <a
+                                            href="<?= e($menuUrl); ?>"
+                                            class="cashier-product-card <?= $selectedMenuId === (string) $m['id_menu'] ? 'active' : ''; ?>"
+                                        >
+
+                                            <div class="cashier-product-image">
+
+                                                <?php if ($foto !== ''): ?>
+                                                    <img
+                                                        src="<?= e($foto); ?>"
+                                                        alt="<?= e($m['nama_
+                                                        ']); ?>"
+                                                    >
+                                                <?php else: ?>
+                                                    <div class="cashier-no-image">
+                                                        <span>SEMPAT</span>
+                                                        <small>Coffee</small>
+                                                    </div>
+                                                <?php endif; ?>
+
+                                            </div>
+
+                                            <div class="cashier-product-name">
+                                                <?= e($m['nama_menu']); ?>
+                                            </div>
+
+                                            <div class="cashier-product-price">
+                                                <?= rupiah($m['harga']); ?>
+                                            </div>
+
+                                            <div class="cashier-product-stock">
+                                                Stok: <?= (int) $m['stok']; ?>
+                                            </div>
+
+                                        </a>
+
+                                <?php endforeach; ?>
+
+                            </div>
                         </div>
 
                     <?php endif; ?>
@@ -2252,11 +2588,13 @@ if ($showChange) {
                                                         type="radio"
                                                         name="id_user"
                                                         form="cashierCheckoutForm"
-                                                        value="<?= (int)$member['id_user']; ?>"
+                                                        value="<?= e($member['id_user']); ?>"
+                                                        <?= $selectedMemberId === (string)$member['id_user'] ? 'checked' : ''; ?>
                                                     >
                                                     <span>
                                                         <strong><?= e($member['nama']); ?></strong>
                                                         <small><?= e($member['email']); ?> · <?= e($member['no_hp'] ?? '-'); ?></small>
+                                                        <small>Saldo: <?= number_format((int)($member['poin'] ?? 0), 0, ',', '.'); ?> poin</small>
                                                     </span>
                                                 </label>
                                             </li>
@@ -2282,11 +2620,11 @@ if ($showChange) {
                             <label>Jenis Pelanggan</label>
                             <div class="customer-type-options">
                                 <label>
-                                    <input type="radio" name="jenis_pelanggan" value="member" required <?= ($customerKindQuery === 'member' || $memberQuery !== '') ? 'checked' : ''; ?>>
+                                    <input type="radio" name="jenis_pelanggan" value="member" required <?= ($selectedCustomerKind === 'member' || $memberQuery !== '') ? 'checked' : ''; ?>>
                                     Member
                                 </label>
                                 <label>
-                                    <input type="radio" name="jenis_pelanggan" value="non_member" required <?= $customerKindQuery === 'non_member' ? 'checked' : ''; ?>>
+                                    <input type="radio" name="jenis_pelanggan" value="non_member" required <?= $selectedCustomerKind === 'non_member' ? 'checked' : ''; ?>>
                                     Non-member
                                 </label>
                             </div>
@@ -2299,7 +2637,34 @@ if ($showChange) {
                                 name="nama_pemesan"
                                 maxlength="100"
                                 placeholder="Nama pelanggan"
+                                value="<?= e($nonMemberName); ?>"
                             >
+                        </div>
+
+                        <div class="member-search-area form-group">
+                            <label for="poinDigunakan">Poin yang Digunakan</label>
+                            <div class="points-apply-row">
+                                <input
+                                    class="form-control"
+                                    type="number"
+                                    id="poinDigunakan"
+                                    name="poin_digunakan"
+                                    min="0"
+                                    max="<?= (int)$total; ?>"
+                                    step="1"
+                                    value="<?= e($_POST['poin_digunakan'] ?? '0'); ?>"
+                                    placeholder="Masukkan jumlah poin"
+                                >
+                                <button class="btn btn-dark points-apply-button" type="submit" name="action" value="apply_points" formnovalidate>Gunakan Poin</button>
+                            </div>
+                            <input type="hidden" name="poin_sudah_diterapkan" value="<?= $pointsApplied ? '1' : '0'; ?>">
+                            <small class="muted">
+                                1 poin = Rp1. Poin hanya dapat digunakan oleh member.
+                                Poin baru diperoleh setelah pesanan berstatus selesai.
+                            </small>
+                            <?php if ($showPointsResult && $error === ''): ?>
+                                <div class="notice points-applied-notice">Poin berhasil diterapkan. Potongan: <strong><?= rupiah($pointsDiscountPreview); ?></strong></div>
+                            <?php endif; ?>
                         </div>
 
 
@@ -2367,21 +2732,21 @@ if ($showChange) {
                             </div>
                         </div>
 
-                        <div class="notice">
-
-                            Total pembayaran:
-
-                            <strong>
-                                <?= rupiah($total); ?>
-                            </strong>
-                        
+                        <div class="notice points-summary">
+                            <div><span>Subtotal pesanan</span><strong><?= rupiah($total); ?></strong></div>
+                            <div><span>Potongan poin</span><strong><?= rupiah($pointsDiscountPreview); ?></strong></div>
+                            <hr>
+                            <div class="points-total-line"><span>Total pembayaran</span><strong><?= rupiah($total - $pointsDiscountPreview); ?></strong></div>
+                            <?php if (!$pointsApplied): ?>
+                                <p>Masukkan jumlah poin, lalu klik Gunakan Poin untuk menerapkan potongan.</p>
+                            <?php endif; ?>
                         </div>
 
                         <div class="notice">
 
                             <p>
                                 Untuk pembayaran tunai, masukkan nominal uang yang diterima.
-                                Tekan tombol Hitung Kembalian untuk melihat nominal kembalian sebelum menyimpan transaksi.
+                                Jika member menggunakan poin, kembalian dihitung dari total setelah potongan poin.
                             </p>
 
                         </div>
@@ -2398,7 +2763,7 @@ if ($showChange) {
                                 placeholder="Masukkan nominal uang pembeli"
                                 value="<?= e($cashReceivedForDisplay); ?>"
                             >
-                            <button class="btn btn-dark" type="submit" name="action" value="calculate_change">Hitung Kembalian</button>
+                            <button class="btn btn-dark" type="submit" name="action" value="calculate_change" formnovalidate>Hitung Kembalian</button>
 
                             <?php if ($showChange && $changeAmount !== null): ?>
                                 <div class="notice change-result">

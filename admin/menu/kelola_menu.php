@@ -17,10 +17,19 @@ function rupiahMenu($angka) {
 
 // Pencarian menu
 $cari = trim($_GET['cari'] ?? '');
+$filterKategori = trim($_GET['kategori'] ?? '');
+$stmtDaftarKategori = mysqli_prepare($conn, "SELECT nama_kategori FROM kategori_menu WHERE aktif = 1 ORDER BY nama_kategori");
+mysqli_stmt_execute($stmtDaftarKategori);
+$resultDaftarKategori = mysqli_stmt_get_result($stmtDaftarKategori);
+$daftarKategori = [];
+while ($kategoriRow = mysqli_fetch_assoc($resultDaftarKategori)) {
+    $daftarKategori[] = $kategoriRow['nama_kategori'];
+}
+mysqli_stmt_close($stmtDaftarKategori);
 
 $sql = "SELECT * FROM menu
-        WHERE nama_menu LIKE ?
-        OR kategori LIKE ?
+        WHERE (nama_menu LIKE ? OR kategori LIKE ?)
+        AND (? = '' OR kategori = ?)
         ORDER BY id_menu DESC";
 
 $stmt = mysqli_prepare($conn, $sql);
@@ -31,10 +40,16 @@ if (!$stmt) {
 
 $keyword = "%$cari%";
 
-mysqli_stmt_bind_param($stmt, "ss", $keyword, $keyword);
+mysqli_stmt_bind_param($stmt, "ssss", $keyword, $keyword, $filterKategori, $filterKategori);
 mysqli_stmt_execute($stmt);
 
 $result = mysqli_stmt_get_result($stmt);
+
+// Menghitung total seluruh menu
+$queryTotal = mysqli_query($conn, "SELECT COUNT(*) AS total FROM menu");
+$dataTotal = mysqli_fetch_assoc($queryTotal);
+
+$totalMenu = $dataTotal['total'];
 ?>
 
 <!DOCTYPE html>
@@ -168,6 +183,34 @@ $result = mysqli_stmt_get_result($stmt);
             opacity: 0.85;
         }
 
+        .category-filter {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 0 0 22px;
+        }
+        .category-btn {
+            display: inline-block;
+            padding: 9px 14px;
+            border: 1px solid #d8c7b5;
+            border-radius: 20px;
+            color: #654735;
+            background: #fff;
+            text-decoration: none;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .category-btn.active {
+            background: #5a3c2b;
+            border-color: #5a3c2b;
+            color: #fff;
+        }
+        .category-btn.manage-category {
+            background: #f1e5d6;
+            border-color: #b98555;
+            color: #5a3c2b;
+        }
+
         .table-container {
             background: white;
             border-radius: 12px;
@@ -261,6 +304,7 @@ $result = mysqli_stmt_get_result($stmt);
                 max-width: 100%;
             }
         }
+
     </style>
 </head>
 
@@ -298,10 +342,25 @@ $result = mysqli_stmt_get_result($stmt);
             </a>
         </form>
 
-        <a href="tambah_menu.php" class="btn btn-add">
-            + Tambah Menu
-        </a>
+    <div class="menu-action">
+        <a href="tambah_menu.php" class="btn">+ Tambah Menu</a>
 
+        <p class="total-menu">
+            Total Menu : <strong><?= number_format($totalMenu, 0, ',', '.'); ?></strong>
+        </p>
+    </div>
+
+    </div>
+
+    <div class="category-filter">
+        <a class="category-btn <?= $filterKategori === '' ? 'active' : ''; ?>" href="kelola_menu.php">Semua</a>
+        <?php foreach ($daftarKategori as $namaKategori): ?>
+            <a class="category-btn <?= $filterKategori === $namaKategori ? 'active' : ''; ?>"
+               href="?kategori=<?= rawurlencode($namaKategori); ?>&cari=<?= rawurlencode($cari); ?>">
+                <?= eMenu($namaKategori); ?>
+            </a>
+        <?php endforeach; ?>
+        <a class="category-btn manage-category" href="../kategori/kelola_kategori.php">+ Kelola Kategori</a>
     </div>
 
     <div class="table-container">

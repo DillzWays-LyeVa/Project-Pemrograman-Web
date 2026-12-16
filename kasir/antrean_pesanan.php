@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Ambil pesanan dan kunci data sementara
         $stmt = mysqli_prepare(
             $conn,
-            "SELECT status_pesanan
+            "SELECT status_pesanan, id_user, poin_didapat, poin_digunakan
              FROM pesanan
              WHERE id_pesanan = ?
              FOR UPDATE"
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $payment = mysqli_fetch_assoc(mysqli_stmt_get_result($paymentStmt));
             mysqli_stmt_close($paymentStmt);
 
-            if (!$payment || $order['status_pesanan'] !== 'menunggu_pembayaran') {
+            if (!$payment || $order['status_pesanan'] !== 'menunggu_konfirmasi') {
                 throw new Exception('Pesanan tidak sedang menunggu verifikasi.');
             }
 
@@ -83,22 +83,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Bukti pembayaran belum tersedia.');
             }
 
+            // Cukup ubah status pembayaran.
+            // Trigger trg_update_status_diproses akan mengubah pesanan menjadi diproses.
+            // uang_diterima dan kembalian hanya dihitung di halaman ini, tidak disimpan ke DB.
             $paymentStatus = 'diterima';
             $stmt = mysqli_prepare(
                 $conn,
-                "UPDATE pembayaran SET status_bayar = ?, uang_diterima = ?, kembalian = ?
-                 WHERE id_pesanan = ?"
+                "UPDATE pembayaran SET status_bayar = ? WHERE id_pesanan = ?"
             );
-            mysqli_stmt_bind_param($stmt, 'siis', $paymentStatus, $received, $change, $orderId);
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
-
-            $newStatus = 'diproses';
-            $stmt = mysqli_prepare(
-                $conn,
-                "UPDATE pesanan SET status_pesanan = ? WHERE id_pesanan = ?"
-            );
-            mysqli_stmt_bind_param($stmt, 'ss', $newStatus, $orderId);
+            mysqli_stmt_bind_param($stmt, 'ss', $paymentStatus, $orderId);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
 
@@ -140,7 +133,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
 
+            /*
+             * Tambahkan poin member hanya saat pesanan benar-benar selesai.
+             * Baris pesanan sudah dikunci FOR UPDATE dan transisi hanya
+             * diizinkan dari siap_diambil ke selesai, sehingga poin tidak
+             * akan ditambahkan berulang kali melalui submit yang sama.
+             */
+            if ($newStatus === 'selesai' && !empty($order['id_user'])) {
+                $poinDidapat = max(0, (int) ($order['poin_didapat'] ?? 0));
+
+                if ($poinDidapat > 0) {
+                    $memberStmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE users
+                         SET poin = poin + ?
+                         WHERE id_user = ?
+                         AND role = 'pelanggan'"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $memberStmt,
+                        'is',
+                        $poinDidapat,
+                        $order['id_user']
+                    );
+
+                    mysqli_stmt_execute($memberStmt);
+
+                    if (mysqli_stmt_affected_rows($memberStmt) !== 1) {
+                        mysqli_stmt_close($memberStmt);
+                        throw new Exception('Saldo poin member gagal diperbarui.');
+                    }
+
+                    mysqli_stmt_close($memberStmt);
+                }
+            }
+
             $message = 'Status pesanan berhasil diperbarui.';
+            if ($newStatus === 'selesai' && !empty($order['id_user'])) {
+                $message .= ' Poin member berhasil ditambahkan.';
+            }
         } else {
             throw new Exception('Aksi tidak dikenal.');
         }
@@ -191,11 +223,11 @@ $pendingStmt = mysqli_prepare(
     $conn,
     "SELECT p.id_pesanan, p.nama_pemesan, p.tipe_pesanan,
             p.total_harga, p.tgl_pesan,
-            b.metode, b.jenis, b.status_bayar, b.bukti_pembayaran,
+            b.metode, b.status_bayar, b.bukti_pembayaran,
             b.jumlah_bayar
      FROM pesanan p
      LEFT JOIN pembayaran b ON b.id_pesanan = p.id_pesanan
-     WHERE p.status_pesanan = 'menunggu_pembayaran'
+     WHERE p.status_pesanan = 'menunggu_konfirmasi'
      ORDER BY p.tgl_pesan ASC"
 );
 mysqli_stmt_execute($pendingStmt);
@@ -205,10 +237,7 @@ $sql = "
     SELECT
         p.*,
         b.metode,
-        b.jenis AS jenis_transfer,
         b.jumlah_bayar,
-        b.uang_diterima,
-        b.kembalian,
         b.status_bayar
 
     FROM pesanan p
@@ -293,6 +322,7 @@ $countResult = mysqli_query(
     FROM pesanan
 
     WHERE status_pesanan IN (
+        'menunggu_konfirmasi',
         'diproses',
         'siap_diambil',
         'selesai'
@@ -950,6 +980,15 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
             </div>
 
             <div class="queue-summary-item">
+                <span>Menunggu Konfirmasi</span>
+
+                <strong>
+                    <?= (int) ($queueCounts['menunggu_konfirmasi'] ?? 0); ?>
+                </strong>
+            </div>
+
+
+            <div class="queue-summary-item">
                 <span>Diproses</span>
 
                 <strong>
@@ -1149,39 +1188,11 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
 
                                     <?= e(strtoupper($order['metode'] ?? '-')); ?>
 
-                                    <?php if (!empty($order['jenis_transfer'])): ?>
-
-                                        <br>
-
-                                        <small>
-                                            <?= e(strtoupper($order['jenis_transfer'])); ?>
-                                        </small>
-
-                                    <?php endif; ?>
-
                                     <br>
 
                                     <small>
                                         <?= e($order['status_bayar'] ?? '-'); ?>
                                     </small>
-
-                                    <?php if (($order['metode'] ?? '') === 'tunai'): ?>
-
-                                        <br>
-
-                                        <small>
-                                            Uang:
-                                            <?= rupiah($order['uang_diterima'] ?? 0); ?>
-                                        </small>
-
-                                        <br>
-
-                                        <small>
-                                            Kembali:
-                                            <?= rupiah($order['kembalian'] ?? 0); ?>
-                                        </small>
-
-                                    <?php endif; ?>
 
                                 </td>
 

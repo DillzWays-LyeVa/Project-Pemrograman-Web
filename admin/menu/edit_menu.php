@@ -5,6 +5,16 @@ require '../../config/cek_akses.php';
 
 wajibLogin(['admin']);
 
+$stmtKategori = mysqli_prepare($conn, "SELECT nama_kategori FROM kategori_menu WHERE aktif = 1 ORDER BY nama_kategori");
+mysqli_stmt_execute($stmtKategori);
+$resultKategori = mysqli_stmt_get_result($stmtKategori);
+$daftarKategori = [];
+while ($kategoriRow = mysqli_fetch_assoc($resultKategori)) {
+    $daftarKategori[] = $kategoriRow['nama_kategori'];
+}
+mysqli_stmt_close($stmtKategori);
+
+
 // Mengambil ID menu dari URL.
 $id_menu = trim($_GET['id_menu'] ?? '');
 

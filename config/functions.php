@@ -65,7 +65,7 @@ function showFlash()
     echo '<div class="' . $class . '">' . e($flash['message']) . '</div>';
 }
 
-function restoreOrderStock(mysqli $conn, int $orderId)
+function restoreOrderStock(mysqli $conn, string $orderId): void
 {
     $stmt = mysqli_prepare(
         $conn,
@@ -74,17 +74,19 @@ function restoreOrderStock(mysqli $conn, int $orderId)
          WHERE id_pesanan = ?
          GROUP BY id_menu"
     );
-    mysqli_stmt_bind_param($stmt, 'i', $orderId);
+    mysqli_stmt_bind_param($stmt, 's', $orderId);
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
     $items = [];
+
     while ($row = mysqli_fetch_assoc($result)) {
         $items[] = $row;
     }
+
     mysqli_stmt_close($stmt);
 
     foreach ($items as $item) {
-        $idMenu = (int) $item['id_menu'];
+        $idMenu = (string) $item['id_menu'];
         $jumlah = (int) $item['total_jumlah'];
 
         $stmt = mysqli_prepare(
@@ -94,7 +96,7 @@ function restoreOrderStock(mysqli $conn, int $orderId)
                  status = 'tersedia'
              WHERE id_menu = ?"
         );
-        mysqli_stmt_bind_param($stmt, 'ii', $jumlah, $idMenu);
+        mysqli_stmt_bind_param($stmt, 'is', $jumlah, $idMenu);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
     }
@@ -117,7 +119,7 @@ function expirePendingOrders(mysqli $conn)
 
         $expiredIds = [];
         while ($row = mysqli_fetch_assoc($result)) {
-            $expiredIds[] = (int) $row['id_pesanan'];
+            $expiredIds[] = (string) $row['id_pesanan'];
         }
 
         foreach ($expiredIds as $orderId) {
@@ -130,7 +132,7 @@ function expirePendingOrders(mysqli $conn)
                  WHERE id_pesanan = ?
                    AND status_pesanan = 'menunggu_pembayaran'"
             );
-            mysqli_stmt_bind_param($stmt, 'i', $orderId);
+            mysqli_stmt_bind_param($stmt, 's', $orderId);
             mysqli_stmt_execute($stmt);
             $changed = mysqli_stmt_affected_rows($stmt);
             mysqli_stmt_close($stmt);
@@ -142,7 +144,7 @@ function expirePendingOrders(mysqli $conn)
                      SET status_bayar = 'dibatalkan'
                      WHERE id_pesanan = ? AND status_bayar = 'menunggu'"
                 );
-                mysqli_stmt_bind_param($stmt, 'i', $orderId);
+                mysqli_stmt_bind_param($stmt, 's', $orderId);
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
             }
@@ -168,7 +170,7 @@ function renderAdminSidebar($active = '')
         $class = $active === $file ? ' class="active"' : '';
         echo '<a' . $class . ' href="' . e($file) . '">' . e($label) . '</a>';
     }
-    echo '<a href="../auth/logout.php" class="logout-link">Logout</a></aside>';
+    echo '<a href="/Project-Pemrograman-Web/auth/logout.php" class="logout-link">Logout</a></aside>';
 }
 
 function renderCashierSidebar($active = '')
@@ -176,8 +178,7 @@ function renderCashierSidebar($active = '')
     $links = [
         'kasir_dashboard.php' => 'Dashboard',
         'transaksi_baru.php' => 'Transaksi Baru',
-        'antrean_pesanan.php' => 'Antrean Pesanan',
-        'riwayat_transaksi.php' => 'Riwayat Transaksi'
+        'antrean_pesanan.php' => 'Antrean Pesanan'
     ];
 
     echo '<aside class="sidebar"><h2>☕ SEMPAT COFFEE</h2><p>Panel Kasir</p>';
@@ -185,35 +186,32 @@ function renderCashierSidebar($active = '')
         $class = $active === $file ? ' class="active"' : '';
         echo '<a' . $class . ' href="' . e($file) . '">' . e($label) . '</a>';
     }
-    echo '<a href="../auth/logout.php" class="logout-link">Logout</a></aside>';
+    echo '<a href="/Project-Pemrograman-Web/auth/logout.php" class="logout-link">Logout</a></aside>';
 }
 
 //id_menu
 
-function prefixKategoriMenu($kategori) {
-
-    $daftarPrefix = [
-        'Coffee'     => 'KP',
-        'Non-Coffee' => 'NK',
-        'Tea'        => 'TH',
-        'Snack'      => 'SN',
-        'Food'       => 'FD',
-        'Dessert'    => 'DS',
-        'Signature'  => 'SG'
-    ];
-
-    if (!isset($daftarPrefix[$kategori])) {
-        throw new Exception("Kategori menu tidak valid.");
+function prefixKategoriMenu($conn, $kategori) {
+    $stmt = mysqli_prepare($conn, "SELECT prefix_id FROM kategori_menu WHERE nama_kategori = ? AND aktif = 1 LIMIT 1");
+    if (!$stmt) {
+        throw new Exception(mysqli_error($conn));
     }
+    mysqli_stmt_bind_param($stmt, "s", $kategori);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+    mysqli_stmt_close($stmt);
 
-    return $daftarPrefix[$kategori];
+    if (!$row) {
+        throw new Exception("Kategori menu tidak ditemukan atau tidak aktif.");
+    }
+    return $row['prefix_id'];
 }
-
 
 // Mengunci pembuatan ID berdasarkan kategori.
 function kunciIdMenu($conn, $kategori) {
 
-    $prefix = prefixKategoriMenu($kategori);
+    $prefix = prefixKategoriMenu($conn, $kategori);
     $namaKunci = 'sempat_menu_' . $prefix;
 
     $sql = "SELECT GET_LOCK(?, 10) AS berhasil";
@@ -361,5 +359,104 @@ function lepasKunciPembayaran(mysqli $conn, string $namaKunci): void
     $stmt->execute();
     $stmt->close();
 }
+// Membuat ID pesanan dengan format 2 huruf acak dan 4 angka.
+function buatIdPesanan(mysqli $conn): string
+{
+    $namaKunci = 'sempat_id_pesanan';
 
+    $stmt = mysqli_prepare($conn, "SELECT GET_LOCK(?, 10)");
+    if (!$stmt) {
+        throw new Exception("Gagal menyiapkan pengunci ID pesanan: " . mysqli_error($conn));
+    }
+
+    mysqli_stmt_bind_param($stmt, 's', $namaKunci);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_bind_result($stmt, $hasilKunci);
+    mysqli_stmt_fetch($stmt);
+    mysqli_stmt_close($stmt);
+
+    if ((int) $hasilKunci !== 1) {
+        throw new Exception("Tidak dapat mengunci pembuatan ID pesanan. Silakan coba lagi.");
+    }
+
+    try {
+        do {
+            $huruf = chr(random_int(65, 90)) . chr(random_int(65, 90));
+            $angka = str_pad(
+                (string) random_int(0, 9999),
+                4,
+                '0',
+                STR_PAD_LEFT
+            );
+
+            $idPesanan = $huruf . '-' . $angka;
+
+            $stmt = mysqli_prepare(
+                $conn,
+                "SELECT 1 FROM pesanan WHERE id_pesanan = ? LIMIT 1"
+            );
+
+            if (!$stmt) {
+                throw new Exception("Gagal memeriksa ID pesanan: " . mysqli_error($conn));
+            }
+
+            mysqli_stmt_bind_param($stmt, 's', $idPesanan);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_store_result($stmt);
+            $sudahAda = mysqli_stmt_num_rows($stmt) > 0;
+            mysqli_stmt_close($stmt);
+
+        } while ($sudahAda);
+
+        return $idPesanan;
+
+    } catch (Throwable $e) {
+        lepasKunciIdPesanan($conn, $namaKunci);
+        throw $e;
+    }
+}
+
+function lepasKunciIdPesanan(mysqli $conn, string $namaKunci): void
+{
+    $stmt = mysqli_prepare($conn, "SELECT RELEASE_LOCK(?)");
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 's', $namaKunci);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
+}
+
+
+// POIN -- Menghitung poin yang diperoleh pelanggan
+function hitungPoinDiperoleh($totalBelanja, $idUser)
+{
+    // Non-member tidak mendapatkan poin
+    if (empty($idUser)) {
+        return 0;
+    }
+
+    // Setiap belanja Rp10 mendapatkan 1 poin
+    return (int) floor($totalBelanja / 10);
+}
+
+
+// Menghitung potongan harga dari poin
+function hitungPotonganPoin($poinDigunakan)
+{
+    // 1 poin = Rp1
+    return max(0, (int) $poinDigunakan);
+}
+
+
+// Membatasi jumlah poin yang boleh digunakan
+function batasiPoinDigunakan($poinDiminta, $saldoPoin, $totalBelanja)
+{
+    $poinDiminta = max(0, (int) $poinDiminta);
+
+    return min(
+        $poinDiminta,
+        (int) $saldoPoin,
+        (int) $totalBelanja
+    );
+}
 ?>

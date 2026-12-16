@@ -585,7 +585,7 @@ a {
         <div class="sem-nav-links">
             <a href="index.php" class="active">Beranda</a>
             <a href="menu.php">Menu</a>
-            <a href="checkout.php">Keranjang</a>
+            <a href="../customer/buat_pesanan.php">Pesan Sekarang</a>
 
             <?php if (isset($_SESSION['id_user'])): ?>
                 <a href="../auth/logout.php" class="nav-login">Logout</a>
@@ -624,7 +624,7 @@ a {
                 EXPLORE OUR MENU &nbsp; ↗
             </a>
 
-            <a href="../customer/order_screen.php" class="sem-button">
+            <a href="../customer/buat_pesanan.php" class="sem-button">
                 ORDER NOW! &nbsp; ↗
             </a>
 

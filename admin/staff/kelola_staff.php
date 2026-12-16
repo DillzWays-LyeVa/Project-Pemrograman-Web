@@ -12,7 +12,7 @@ function eStaff($value)
 $cari = trim($_GET['cari'] ?? '');
 
 $sql = "
-    SELECT id_user, nama, email, no_hp, role
+    SELECT id_user, nama, email, no_hp, role, created_at
     FROM users
     WHERE role IN ('admin', 'kasir')
       AND (
@@ -150,7 +150,7 @@ $result = mysqli_stmt_get_result($stmt);
 
         table {
             width: 100%;
-            min-width: 760px;
+            min-width: 980px;
             border-collapse: collapse;
         }
 
@@ -255,6 +255,7 @@ $result = mysqli_stmt_get_result($stmt);
                         <th>Email</th>
                         <th>No. HP</th>
                         <th>Role</th>
+                        <th>Bergabung Sejak</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
@@ -263,7 +264,7 @@ $result = mysqli_stmt_get_result($stmt);
                     <?php if ($result && mysqli_num_rows($result) > 0): ?>
                         <?php while ($row = mysqli_fetch_assoc($result)): ?>
                             <tr>
-                                <td><strong><?= (int) $row['id_user']; ?></strong></td>
+                                <td><strong><?= eStaff($row['id_user']); ?></strong></td>
                                 <td><?= eStaff($row['nama']); ?></td>
                                 <td><?= eStaff($row['email']); ?></td>
                                 <td><?= eStaff($row['no_hp'] ?: '-'); ?></td>
@@ -272,16 +273,17 @@ $result = mysqli_stmt_get_result($stmt);
                                         <?= ucfirst(eStaff($row['role'])); ?>
                                     </span>
                                 </td>
+                                <td><?= !empty($row['created_at']) ? eStaff(date('d M Y', strtotime($row['created_at']))) : '-'; ?></td>
                                 <td>
                                     <div class="actions">
                                         <a
                                             class="btn edit"
-                                            href="edit_staff.php?id_user=<?= (int) $row['id_user']; ?>"
+                                            href="edit_staff.php?id_user=<?= rawurlencode((string) $row['id_user']); ?>"
                                         >Edit</a>
 
                                         <a
                                             class="btn delete"
-                                            href="hapus_staff.php?id_user=<?= (int) $row['id_user']; ?>"
+                                            href="hapus_staff.php?id_user=<?= rawurlencode((string) $row['id_user']); ?>"
                                         >Hapus</a>
                                     </div>
                                 </td>
@@ -289,7 +291,7 @@ $result = mysqli_stmt_get_result($stmt);
                         <?php endwhile; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="6" class="empty">
+                            <td colspan="7" class="empty">
                                 Belum ada data staff yang ditemukan.
                             </td>
                         </tr>
