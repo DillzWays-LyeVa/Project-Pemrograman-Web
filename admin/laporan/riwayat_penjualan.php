@@ -465,7 +465,6 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
 
 <div class="admin-layout">
 
-    <?php renderCashierSidebar('kasir_dashboard.php'); ?>
 
     <main class="admin-main">
 

@@ -23,11 +23,29 @@ $buktiPembayaranTemp = null;
 
 $menuQuery = trim($_GET['cari_menu'] ?? '');
 $selectedMenuId = trim($_GET['pilih_menu'] ?? '');
+$allowedCategories = ['coffee', 'non-coffee', 'tea', 'food', 'snack', 'dessert'];
+$selectedCategory = strtolower(trim($_GET['kategori'] ?? ''));
+if (!in_array($selectedCategory, $allowedCategories, true)) {
+    $selectedCategory = '';
+}
 $selectedMenu = null;
 
 $idUser = $isMember ? (string) $_SESSION['id_user'] : null;
 $namaPelanggan = $isMember ? trim((string) ($_SESSION['nama'] ?? 'Pelanggan')) : 'Pelanggan';
+$namaPemesanMember = $isMember ? trim((string)($_SESSION['nama_pemesan_checkout'] ?? $namaPelanggan)) : '';
+$ubahNamaPemesan = $isMember && !empty($_SESSION['ubah_nama_pemesan']);
 $noHpPelanggan = null;
+
+// Saldo poin hanya ditampilkan untuk member.
+$saldoPoinMember = 0;
+if ($isMember) {
+    $stmtPoin = mysqli_prepare($conn, "SELECT poin FROM users WHERE id_user = ?");
+    mysqli_stmt_bind_param($stmtPoin, 's', $idUser);
+    mysqli_stmt_execute($stmtPoin);
+    $dataPoinMember = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtPoin));
+    mysqli_stmt_close($stmtPoin);
+    $saldoPoinMember = (int)($dataPoinMember['poin'] ?? 0);
+}
 
 // Popup ditampilkan satu kali setelah pesanan berhasil disimpan.
 $popupPesananBerhasil = $_SESSION['popup_pesanan_berhasil'] ?? null;
@@ -48,9 +66,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $_POST['action'] ?? '';
 
+    /* UBAH NAMA PEMESAN MEMBER */
+
+    if ($action === 'edit_name' && $isMember) {
+        $_SESSION['ubah_nama_pemesan'] = true;
+        header('Location: buat_pesanan.php');
+        exit;
+    } elseif ($action === 'save_name' && $isMember) {
+        $namaBaru = trim($_POST['nama_pemesan_member'] ?? '');
+        if ($namaBaru === '' || strlen($namaBaru) > 100) {
+            $error = 'Nama pemesan wajib diisi (maksimal 100 karakter).';
+        } else {
+            $_SESSION['nama_pemesan_checkout'] = $namaBaru;
+            unset($_SESSION['ubah_nama_pemesan']);
+            header('Location: buat_pesanan.php');
+            exit;
+        }
+    } elseif ($action === 'apply_points' && $isMember) {
+        $poinInput = filter_var($_POST['poin_digunakan'] ?? 0, FILTER_VALIDATE_INT);
+        $poinInput = ($poinInput === false) ? -1 : (int)$poinInput;
+        $totalKeranjang = 0;
+        foreach ($_SESSION[$cartKey] as $cartItem) {
+            $stmtHarga = mysqli_prepare($conn, "SELECT harga FROM menu WHERE id_menu = ?");
+            $idHarga = (string)$cartItem['id_menu'];
+            mysqli_stmt_bind_param($stmtHarga, 's', $idHarga);
+            mysqli_stmt_execute($stmtHarga);
+            $hargaData = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtHarga));
+            mysqli_stmt_close($stmtHarga);
+            $totalKeranjang += (int)($hargaData['harga'] ?? 0) * (int)$cartItem['jumlah'];
+        }
+        if ($poinInput < 0 || $poinInput > $saldoPoinMember || $poinInput > $totalKeranjang) {
+            $error = 'Jumlah poin tidak valid. Periksa saldo poin dan subtotal pesanan.';
+        } else {
+            $_SESSION['poin_checkout_applied'] = $poinInput;
+            header('Location: buat_pesanan.php');
+            exit;
+        }
+    }
+
     /* TAMBAH MENU KE KERANJANG */
 
-    if ($action === 'add') {
+    elseif ($action === 'add') {
 
         $id = trim($_POST['id_menu'] ?? '');
         $qty = (int)($_POST['jumlah'] ?? 0);
@@ -103,6 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             } else {
 
+                unset($_SESSION['poin_checkout_applied']);
                 $_SESSION[$cartKey][] = [
                     'id_menu' => $id,
                     'jumlah' => $qty,
@@ -112,10 +169,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'catatan' => $note
                 ];
 
-                header(
-                    'Location: buat_pesanan.php?cari_menu=' .
-                    urlencode($_POST['cari_menu'] ?? '')
-                );
+                $redirectParams = [];
+                $redirectSearch = trim($_POST['cari_menu'] ?? '');
+                $redirectCategory = strtolower(trim($_POST['kategori'] ?? ''));
+                if ($redirectSearch !== '') {
+                    $redirectParams['cari_menu'] = $redirectSearch;
+                }
+                if (in_array($redirectCategory, $allowedCategories, true)) {
+                    $redirectParams['kategori'] = $redirectCategory;
+                }
+                header('Location: buat_pesanan.php' . ($redirectParams ? '?' . http_build_query($redirectParams) : ''));
 
                 exit;
             }
@@ -199,6 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (isset($_SESSION[$cartKey][$index])) {
 
+            unset($_SESSION['poin_checkout_applied']);
             unset($_SESSION[$cartKey][$index]);
 
             $_SESSION[$cartKey] = array_values($_SESSION[$cartKey]);
@@ -216,15 +280,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'checkout') {
 
         // Member memakai identitas akun; non-member mengisi identitas saat checkout.
-        $customerName = $isMember ? $namaPelanggan : trim($_POST['nama_pemesan'] ?? '');
+        $customerName = $isMember ? trim((string)($_SESSION['nama_pemesan_checkout'] ?? $namaPelanggan)) : trim($_POST['nama_pemesan'] ?? '');
         $noHpPelanggan = $isMember ? '' : trim($_POST['no_hp_pemesan'] ?? '');
         $userId = $isMember ? $idUser : null;
 
         $orderType = $_POST['tipe_pesanan'] ?? '';
         $method = $_POST['metode'] ?? '';
         $transferType = $_POST['jenis_transfer'] ?? '';
+        $poinDiminta = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0;
 
-                if (empty($_SESSION[$cartKey])) {
+        if (empty($_SESSION[$cartKey])) {
             $error = 'Keranjang masih kosong.';
 
         } elseif (!in_array($orderType, ['pickup', 'dine_in'], true)) {
@@ -362,6 +427,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
 
+                /* VALIDASI DAN PERHITUNGAN POIN MEMBER */
+
+                $saldoPoin = 0;
+                $poinDigunakan = 0;
+                $potonganPoin = 0;
+
+                if ($poinDiminta < 0) {
+                    throw new Exception('Jumlah poin tidak boleh kurang dari 0.');
+                }
+
+                if ($isMember) {
+                    // Kunci saldo agar dua checkout bersamaan tidak memakai saldo yang sama.
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT poin FROM users WHERE id_user = ? FOR UPDATE"
+                    );
+                    mysqli_stmt_bind_param($stmt, 's', $userId);
+                    mysqli_stmt_execute($stmt);
+                    $dataPoin = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+                    mysqli_stmt_close($stmt);
+
+                    if (!$dataPoin) {
+                        throw new Exception('Data member tidak ditemukan.');
+                    }
+
+                    $saldoPoin = (int)$dataPoin['poin'];
+
+                    if ($poinDiminta > $saldoPoin) {
+                        throw new Exception('Saldo poin kamu tidak mencukupi.');
+                    }
+
+                    if ($poinDiminta > $total) {
+                        throw new Exception('Poin yang digunakan tidak boleh melebihi total belanja.');
+                    }
+
+                    $poinDigunakan = $poinDiminta;
+                    // Ketentuan: 1 poin bernilai Rp1.
+                    $potonganPoin = $poinDigunakan;
+                } elseif ($poinDiminta > 0) {
+                    throw new Exception('Poin hanya dapat digunakan oleh member.');
+                }
+
+                $totalBayar = $total - $potonganPoin;
+                // Poin diperoleh 1 untuk setiap Rp10 belanja setelah diskon.
+                // Poin ini dicatat pada pesanan dan baru ditambahkan ke saldo
+                // ketika status pesanan berubah menjadi selesai.
+                $poinDidapat = $isMember ? (int)floor($totalBayar / 10) : 0;
+
                 /* DATA PESANAN */
                 $code = buatIdPesanan($conn);
                 $idPesananLockHeld = true;
@@ -385,25 +498,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         no_hp_pemesan,
                         tipe_pesanan,
                         total_harga,
-                        status_pesanan
+                        status_pesanan,
+                        poin_didapat,
+                        poin_digunakan
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 );
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    'sssssis',
+                    'sssssisii',
                     $code,
                     $userId,
                     $customerName,
                     $noHpPelanggan,
                     $orderType,
-                    $total,
-                    $orderStatus
+                    $totalBayar,
+                    $orderStatus,
+                    $poinDidapat,
+                    $poinDigunakan
                 );
 
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
+
+                // Kurangi poin yang ditukar. Jika transaksi gagal, rollback akan mengembalikannya.
+                if ($isMember && $poinDigunakan > 0) {
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE users SET poin = poin - ? WHERE id_user = ? AND poin >= ?"
+                    );
+                    mysqli_stmt_bind_param($stmt, 'isi', $poinDigunakan, $userId, $poinDigunakan);
+                    mysqli_stmt_execute($stmt);
+                    if (mysqli_stmt_affected_rows($stmt) !== 1) {
+                        mysqli_stmt_close($stmt);
+                        throw new Exception('Saldo poin berubah. Silakan coba checkout kembali.');
+                    }
+                    mysqli_stmt_close($stmt);
+                }
 
                 // id_pesanan bertipe VARCHAR, jadi gunakan kode pesanan langsung.
                 $orderId = $code;
@@ -573,7 +705,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $idPembayaran,
                     $orderId,
                     $methodDb,
-                    $total,
+                    $totalBayar,
                     $paymentStatus,
                     $buktiPembayaranPath
                 );
@@ -593,6 +725,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $namaKunciPembayaran = null;
 
                 $_SESSION[$cartKey] = [];
+                unset($_SESSION['poin_checkout_applied']);
+                unset($_SESSION['nama_pemesan_checkout'], $_SESSION['ubah_nama_pemesan']);
 
                 // Popup hanya ditampilkan sekali setelah checkout berhasil.
                 $_SESSION['popup_pesanan_berhasil'] = [
@@ -633,34 +767,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
    PENCARIAN MENU
 ========================================= */
 
-$menus = null;
+$menuKeyword = '%' . $menuQuery . '%';
+$categoryFilter = $selectedCategory;
 
-if ($menuQuery !== '') {
+$menuStmt = mysqli_prepare(
+    $conn,
+    "SELECT id_menu, nama_menu, kategori, harga, stok, foto
+     FROM menu
+     WHERE status = 'tersedia'
+       AND stok > 0
+       AND (? = '' OR LOWER(kategori) = ?)
+       AND (? = '' OR nama_menu LIKE ? OR kategori LIKE ?)
+     ORDER BY nama_menu
+     LIMIT 60"
+);
 
-    $menuKeyword = '%' . $menuQuery . '%';
+mysqli_stmt_bind_param(
+    $menuStmt,
+    'sssss',
+    $categoryFilter,
+    $categoryFilter,
+    $menuQuery,
+    $menuKeyword,
+    $menuKeyword
+);
 
-    $menuStmt = mysqli_prepare(
-        $conn,
-        "SELECT id_menu, nama_menu, kategori, harga, stok, foto
-         FROM menu
-         WHERE status = 'tersedia'
-         AND stok > 0
-         AND (nama_menu LIKE ? OR kategori LIKE ?)
-         ORDER BY nama_menu
-         LIMIT 30"
-    );
-
-    mysqli_stmt_bind_param(
-        $menuStmt,
-        'ss',
-        $menuKeyword,
-        $menuKeyword
-    );
-
-    mysqli_stmt_execute($menuStmt);
-
-    $menus = mysqli_stmt_get_result($menuStmt);
-}
+mysqli_stmt_execute($menuStmt);
+$menus = mysqli_stmt_get_result($menuStmt);
 
 
 /* =========================================
@@ -736,6 +869,10 @@ foreach ($_SESSION[$cartKey] as $index => $item) {
 }
 
 $cartItemCount = count($cartRows);
+$poinPreview = $isMember
+    ? max(0, min((int)($_SESSION['poin_checkout_applied'] ?? 0), $saldoPoinMember, $total))
+    : 0;
+$nilaiInputPoin = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0;
 ?>
 
 <!DOCTYPE html>
@@ -913,11 +1050,50 @@ $cartItemCount = count($cartRows);
             font-size: 13px;
         }
 
+        .cashier-category-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 16px 0 14px;
+        }
+
+        .cashier-category-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 13px;
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            background: #fff;
+            color: var(--coffee);
+            font: 600 12px 'DM Sans', sans-serif;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: .2s ease;
+        }
+
+        .cashier-category-btn:hover,
+        .cashier-category-btn.active {
+            border-color: var(--caramel);
+            background: var(--caramel);
+            color: #fff;
+        }
+
         .cashier-product-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+            display: flex;
             gap: 13px;
             margin-top: 15px;
+            padding: 3px 2px 12px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-behavior: smooth;
+            scrollbar-width: thin;
+            scrollbar-color: #c7a889 #f4eadf;
+        }
+
+        .cashier-product-grid .cashier-product-card {
+            flex: 0 0 135px;
+            width: 135px;
         }
 
         .cashier-product-card {
@@ -1491,6 +1667,98 @@ $cartItemCount = count($cartRows);
         .popup-order-id { display: block; margin: 16px 0 22px; color: #65452f; font-weight: 700; font-size: 13px; }
         .popup-button { display: inline-flex; justify-content: center; min-width: 130px; padding: 12px 22px; border-radius: 9px; background: #65452f; color: white; text-decoration: none; font-weight: 700; }
         .popup-button:hover { background: #a87950; }
+
+        /* FIX LAYOUT: batasi setiap kolom agar panel tidak saling menimpa. */
+        .transaction-container {
+            display: grid !important;
+            width: 100%;
+            max-width: 100%;
+            grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.9fr) !important;
+            align-items: start;
+            gap: 22px;
+            box-sizing: border-box;
+        }
+
+        .transaction-container > div {
+            width: 100%;
+            min-width: 0 !important;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+        .transaction-container .panel {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+        .cashier-product-panel {
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        /* Carousel tetap satu baris dan hanya bisa digeser di dalam panel menu. */
+        .cashier-product-grid {
+            display: flex !important;
+            flex-wrap: nowrap !important;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            overscroll-behavior-x: contain;
+            -webkit-overflow-scrolling: touch;
+            box-sizing: border-box;
+        }
+
+        .cashier-product-grid .cashier-product-card {
+            flex: 0 0 135px;
+            min-width: 0;
+            box-sizing: border-box;
+        }
+
+        /* Foto produk tampil utuh, tidak terpotong. */
+        .cashier-product-image {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 115px;
+            padding: 7px;
+            box-sizing: border-box;
+            background: #f7f1e8;
+        }
+
+        .cashier-product-image img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            object-position: center;
+        }
+
+        .cashier-product-name {
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 1100px) {
+            .transaction-container {
+                grid-template-columns: minmax(0, 1fr) !important;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .cashier-product-grid .cashier-product-card {
+                flex-basis: 125px;
+                width: 125px;
+            }
+        }
+
     </style>
 
 </head>
@@ -1557,58 +1825,71 @@ $cartItemCount = count($cartRows);
                     </div>
 
 
-                    <form method="GET" class="cashier-search-form">
+                    <nav class="cashier-category-list" aria-label="Filter kategori menu">
+                        <?php
+                        $categoryOptions = [
+                            '' => 'Semua',
+                            'coffee' => 'Coffee',
+                            'non-coffee' => 'Non-Coffee',
+                            'tea' => 'Tea',
+                            'food' => 'Food',
+                            'snack' => 'Snack',
+                            'dessert' => 'Dessert'
+                        ];
+                        foreach ($categoryOptions as $categoryValue => $categoryLabel):
+                            $categoryParams = [];
+                            if ($menuQuery !== '') {
+                                $categoryParams['cari_menu'] = $menuQuery;
+                            }
+                            if ($categoryValue !== '') {
+                                $categoryParams['kategori'] = $categoryValue;
+                            }
+                        ?>
+                            <a
+                                class="cashier-category-btn <?= $selectedCategory === $categoryValue ? 'active' : ''; ?>"
+                                href="buat_pesanan.php<?= $categoryParams ? '?' . e(http_build_query($categoryParams)) : ''; ?>"
+                            ><?= e($categoryLabel); ?></a>
+                        <?php endforeach; ?>
+                    </nav>
 
+                    <form method="GET" class="cashier-search-form">
+                        <input
+                            type="hidden"
+                            name="kategori"
+                            value="<?= e($selectedCategory); ?>"
+                        >
                         <input
                             type="search"
                             name="cari_menu"
                             class="form-control"
                             value="<?= e($menuQuery); ?>"
                             placeholder="Cari nama menu atau kategori..."
-                            required
                         >
-
                         <button type="submit" class="btn btn-dark">
                             Cari Menu
                         </button>
-
                     </form>
 
-
-                    <?php if ($menuQuery === ''): ?>
-
-                        <div class="cashier-empty-menu">
-
-                            <p>
-                                Cari nama menu terlebih dahulu.
-                            </p>
-
-                        </div>
-
-                    <?php elseif ($menus && mysqli_num_rows($menus) > 0): ?>
-
+                    <?php if ($menuQuery !== ''): ?>
                         <p class="muted cashier-result-label">
-
-                            Hasil pencarian untuk
-                            <strong><?= e($menuQuery); ?></strong>
-
+                            Hasil pencarian untuk <strong><?= e($menuQuery); ?></strong>
                         </p>
+                    <?php elseif ($selectedCategory !== ''): ?>
+                        <p class="muted cashier-result-label">
+                            Menu kategori <strong><?= e($categoryOptions[$selectedCategory] ?? $selectedCategory); ?></strong>
+                        </p>
+                    <?php else: ?>
+                        <p class="muted cashier-result-label">Menu SEMPAT Coffee</p>
+                    <?php endif; ?>
 
-
+                    <?php if ($menus && mysqli_num_rows($menus) > 0): ?>
                         <div class="cashier-product-grid">
-
                             <?php while ($m = mysqli_fetch_assoc($menus)): ?>
-
                                 <?php
                                 $foto = trim($m['foto'] ?? '');
-
                                 if ($foto !== '' && !preg_match('#^https?://#i', $foto)) {
                                     $foto = ltrim($foto, '/');
-
-                                    if (
-                                        strpos($foto, '/') === false &&
-                                        strpos($foto, '../') !== 0
-                                    ) {
+                                    if (strpos($foto, '/') === false && strpos($foto, '../') !== 0) {
                                         $foto = '../assets/image/' . $foto;
                                     } else {
                                         $foto = '../' . ltrim(
@@ -1617,55 +1898,39 @@ $cartItemCount = count($cartRows);
                                         );
                                     }
                                 }
+                                $cardParams = [];
+                                if ($menuQuery !== '') {
+                                    $cardParams['cari_menu'] = $menuQuery;
+                                }
+                                if ($selectedCategory !== '') {
+                                    $cardParams['kategori'] = $selectedCategory;
+                                }
+                                $cardParams['pilih_menu'] = $m['id_menu'];
                                 ?>
-
                                 <a
-                                    href="buat_pesanan.php?cari_menu=<?= urlencode($menuQuery); ?>&pilih_menu=<?= e($m['id_menu']); ?>"
-                                    class="cashier-product-card <?= $selectedMenuId === (string) $m['id_menu'] ? 'active' : ''; ?>"
+                                    href="buat_pesanan.php?<?= e(http_build_query($cardParams)); ?>"
+                                    class="cashier-product-card <?= $selectedMenuId === (string)$m['id_menu'] ? 'active' : ''; ?>"
                                 >
-
                                     <div class="cashier-product-image">
-
                                         <?php if ($foto !== ''): ?>
-
-                                            <img
-                                                src="<?= e($foto); ?>"
-                                                alt="<?= e($m['nama_menu']); ?>"
-                                            >
-
+                                            <img src="<?= e($foto); ?>" alt="<?= e($m['nama_menu']); ?>">
                                         <?php else: ?>
-
                                             <div class="cashier-no-image">
                                                 <span>SEMPAT</span>
                                                 <small>Coffee</small>
                                             </div>
-
                                         <?php endif; ?>
-
                                     </div>
-
                                     <div class="cashier-product-name">
-
                                         <?= e($m['nama_menu']); ?>
-
                                     </div>
-
                                 </a>
-
                             <?php endwhile; ?>
-
                         </div>
-
                     <?php else: ?>
-
                         <div class="cashier-empty-menu">
-
-                            <p>
-                                Yah, menunya ngga ada atau stoknya lagi habis, bup.
-                            </p>
-
+                            <p>Yah, menunya tidak ditemukan atau stoknya sedang habis, bup.</p>
                         </div>
-
                     <?php endif; ?>
 
 
@@ -1783,6 +2048,11 @@ $cartItemCount = count($cartRows);
                                     type="hidden"
                                     name="cari_menu"
                                     value="<?= e($menuQuery); ?>"
+                                >
+                                <input
+                                    type="hidden"
+                                    name="kategori"
+                                    value="<?= e($selectedCategory); ?>"
                                 >
 
 
@@ -2194,9 +2464,20 @@ $cartItemCount = count($cartRows);
 
                         <?php if ($isMember): ?>
                             <div class="form-group">
-                                <label>Atas Nama</label>
-                                <input type="text" value="<?= e($namaPelanggan); ?>" class="form-control" readonly>
-                                <small class="muted">Identitas diambil dari akun member kamu.</small>
+                                <label for="nama_pemesan_member">Atas Nama</label>
+                                <div style="display:flex;gap:8px;align-items:center;">
+                                    <input type="text" id="nama_pemesan_member" name="nama_pemesan_member"
+                                        class="form-control" maxlength="100"
+                                        value="<?= e($namaPemesanMember); ?>"
+                                        <?= !$ubahNamaPemesan ? 'readonly' : ''; ?>
+                                        style="flex:1;min-width:0;">
+                                    <?php if ($ubahNamaPemesan): ?>
+                                        <button type="submit" name="action" value="save_name" class="btn btn-primary" style="white-space:nowrap;">Simpan</button>
+                                    <?php else: ?>
+                                        <button type="submit" name="action" value="edit_name" class="btn btn-primary" style="white-space:nowrap;">Ubah</button>
+                                    <?php endif; ?>
+                                </div>
+                                <small class="muted">Nama pemesan dapat berbeda dari nama akun. Poin tetap masuk ke akun member kamu.</small>
                             </div>
                         <?php else: ?>
                             <div class="form-group">
@@ -2227,6 +2508,32 @@ $cartItemCount = count($cartRows);
 
                         </div>
 
+
+                        <?php if ($isMember): ?>
+                            <div class="form-group">
+                                <label for="poin_digunakan">Gunakan Poin</label>
+                                <p class="muted" style="margin: 4px 0 9px;">
+                                    Saldo tersedia: <strong><?= number_format($saldoPoinMember, 0, ',', '.'); ?> poin</strong>
+                                    · 1 poin = Rp1
+                                </p>
+                                <div style="display:flex;gap:8px;align-items:center;">
+                                    <input
+                                        type="number"
+                                        id="poin_digunakan"
+                                        name="poin_digunakan"
+                                        class="form-control"
+                                        min="0"
+                                        max="<?= (int)min($saldoPoinMember, $total); ?>"
+                                        step="1"
+                                        value="<?= (int)$nilaiInputPoin; ?>"
+                                        placeholder="Masukkan jumlah poin"
+                                        style="flex:1;min-width:0;"
+                                    >
+                                    <button type="submit" name="action" value="apply_points" class="btn btn-primary" style="white-space:nowrap;">Gunakan Poin</button>
+                                </div>
+                                <small class="muted">Tekan Gunakan Poin untuk menerapkan potongan pada pesanan ini.</small>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="form-group">
                             <label>Metode Pembayaran</label>
@@ -2279,13 +2586,20 @@ $cartItemCount = count($cartRows);
                         </div>
 
                         <div class="notice">
-
-                            Total pembayaran:
-
-                            <strong>
-                                <?= rupiah($total); ?>
-                            </strong>
-                        
+                            <div style="display:flex;justify-content:space-between;gap:12px;">
+                                <span>Subtotal pesanan</span>
+                                <strong><?= rupiah($total); ?></strong>
+                            </div>
+                            <?php if ($isMember): ?>
+                                <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;">
+                                    <span>Potongan poin</span>
+                                    <strong><?= rupiah($poinPreview); ?></strong>
+                                </div>
+                            <?php endif; ?>
+                            <div style="display:flex;justify-content:space-between;gap:12px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
+                                <strong>Total pembayaran</strong>
+                                <strong><?= rupiah($total - $poinPreview); ?></strong>
+                            </div>
                         </div>
 
                         <div class="notice">

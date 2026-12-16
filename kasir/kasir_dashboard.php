@@ -67,6 +67,23 @@ if (!$queryDiproses) {
 $dataDiproses = mysqli_fetch_assoc($queryDiproses);
 $totalDiproses = (int) ($dataDiproses['total'] ?? 0);
 
+// ==========================================
+// MENGHITUNG PESANAN MENUNGGU ACC
+// ==========================================
+
+$queryMenungguACC = mysqli_query($conn, "
+    SELECT COUNT(*) AS total
+    FROM pesanan
+    WHERE status_pesanan = 'menunggu_konfirmasi'
+");
+
+if (!$queryMenungguACC) {
+    die('Gagal mengambil jumlah pesanan menunggu ACC: ' . mysqli_error($conn));
+}
+
+$dataMenungguACC = mysqli_fetch_assoc($queryMenungguACC);
+$totalMenungguACC = (int) ($dataMenungguACC['total'] ?? 0);
+
 
 // ==========================================
 // FORMAT TOTAL PENJUALAN
@@ -384,7 +401,7 @@ if (!$queryPesananTerbaru) {
 
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 18px;
             margin-bottom: 32px;
         }
@@ -811,7 +828,23 @@ if (!$queryPesananTerbaru) {
         <p>Informasi aktivitas kasir</p>
     </div>
 
+
     <div class="stats-grid">
+
+        <!-- PESANAN MENUNGGU ACC -->
+            <a href="antrean_pesanan.php" class="stat-card" style="display: block; text-decoration: none;">
+                <div class="stat-top">
+                    <span class="stat-label">Pesanan Menunggu ACC</span>
+                    <div class="stat-icon">📋</div>
+                </div>
+
+                <h2><?= $totalMenungguACC; ?></h2>
+
+                <small>
+                    Pesanan yang perlu dikonfirmasi
+                </small>
+            </a>
+
 
         <!-- TRANSAKSI HARI INI -->
         <div class="stat-card">
@@ -862,6 +895,8 @@ if (!$queryPesananTerbaru) {
             </small>
 
         </div>
+
+
 
 
         <!-- MEMBER / NON-MEMBER -->

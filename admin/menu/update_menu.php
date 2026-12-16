@@ -20,22 +20,19 @@ $harga     = filter_var($_POST['harga'] ?? null, FILTER_VALIDATE_INT);
 $stok      = filter_var($_POST['stok'] ?? null, FILTER_VALIDATE_INT);
 $status    = $_POST['status'] ?? '';
 
-$kategoriValid = [
-    'Coffee',
-    'Non-Coffee',
-    'Tea',
-    'Snack',
-    'Food',
-    'Dessert',
-    'Signature'
-];
+$cekKategori = mysqli_prepare($conn, "SELECT 1 FROM kategori_menu WHERE nama_kategori = ? AND aktif = 1 LIMIT 1");
+mysqli_stmt_bind_param($cekKategori, "s", $kategori);
+mysqli_stmt_execute($cekKategori);
+$kategoriValid = mysqli_stmt_get_result($cekKategori);
+$kategoriAda = mysqli_num_rows($kategoriValid) === 1;
+mysqli_stmt_close($cekKategori);
 
 // Validasi data.
 if (
     $id_menu === '' ||
     strlen($id_menu) > 10 ||
     $nama_menu === '' ||
-    !in_array($kategori, $kategoriValid, true) ||
+    !$kategoriAda ||
     strlen($nama_menu) > 100 ||
     strlen($kategori) > 50 ||
     $harga === false || $harga === null || $harga < 0 ||

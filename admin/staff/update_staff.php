@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$id_user = filter_var($_POST['id_user'] ?? null, FILTER_VALIDATE_INT);
+$id_user = trim($_POST['id_user'] ?? '');
 $nama = trim($_POST['nama'] ?? '');
 $email = trim($_POST['email'] ?? '');
 $no_hp = trim($_POST['no_hp'] ?? '');
@@ -17,8 +17,8 @@ $password = $_POST['password'] ?? '';
 $role = $_POST['role'] ?? '';
 
 if (
-    !$id_user
-    || $id_user <= 0
+    $id_user === ''
+    || strlen($id_user) > 10
     || $nama === ''
     || strlen($nama) > 100
     || !filter_var($email, FILTER_VALIDATE_EMAIL)
@@ -44,7 +44,7 @@ if (!$stmtCek) {
     die('Gagal menyiapkan query: ' . htmlspecialchars(mysqli_error($conn), ENT_QUOTES, 'UTF-8'));
 }
 
-mysqli_stmt_bind_param($stmtCek, 'i', $id_user);
+mysqli_stmt_bind_param($stmtCek, 's', $id_user);
 mysqli_stmt_execute($stmtCek);
 
 $staffAda = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCek));
@@ -70,7 +70,7 @@ if (!$stmtEmail) {
     die('Gagal menyiapkan query: ' . htmlspecialchars(mysqli_error($conn), ENT_QUOTES, 'UTF-8'));
 }
 
-mysqli_stmt_bind_param($stmtEmail, 'si', $email, $id_user);
+mysqli_stmt_bind_param($stmtEmail, 'ss', $email, $id_user);
 mysqli_stmt_execute($stmtEmail);
 
 $emailAda = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtEmail));
@@ -100,7 +100,7 @@ if ($password !== '') {
 
     mysqli_stmt_bind_param(
         $stmt,
-        'sssssi',
+        'ssssss',
         $nama,
         $email,
         $no_hp,
@@ -124,7 +124,7 @@ if ($password !== '') {
 
     mysqli_stmt_bind_param(
         $stmt,
-        'ssssi',
+        'sssss',
         $nama,
         $email,
         $no_hp,

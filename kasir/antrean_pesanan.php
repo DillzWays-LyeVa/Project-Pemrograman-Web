@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Ambil pesanan dan kunci data sementara
         $stmt = mysqli_prepare(
             $conn,
-            "SELECT status_pesanan
+            "SELECT status_pesanan, id_user, poin_didapat, poin_digunakan
              FROM pesanan
              WHERE id_pesanan = ?
              FOR UPDATE"
@@ -133,7 +133,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
 
+            /*
+             * Tambahkan poin member hanya saat pesanan benar-benar selesai.
+             * Baris pesanan sudah dikunci FOR UPDATE dan transisi hanya
+             * diizinkan dari siap_diambil ke selesai, sehingga poin tidak
+             * akan ditambahkan berulang kali melalui submit yang sama.
+             */
+            if ($newStatus === 'selesai' && !empty($order['id_user'])) {
+                $poinDidapat = max(0, (int) ($order['poin_didapat'] ?? 0));
+
+                if ($poinDidapat > 0) {
+                    $memberStmt = mysqli_prepare(
+                        $conn,
+                        "UPDATE users
+                         SET poin = poin + ?
+                         WHERE id_user = ?
+                         AND role = 'pelanggan'"
+                    );
+
+                    mysqli_stmt_bind_param(
+                        $memberStmt,
+                        'is',
+                        $poinDidapat,
+                        $order['id_user']
+                    );
+
+                    mysqli_stmt_execute($memberStmt);
+
+                    if (mysqli_stmt_affected_rows($memberStmt) !== 1) {
+                        mysqli_stmt_close($memberStmt);
+                        throw new Exception('Saldo poin member gagal diperbarui.');
+                    }
+
+                    mysqli_stmt_close($memberStmt);
+                }
+            }
+
             $message = 'Status pesanan berhasil diperbarui.';
+            if ($newStatus === 'selesai' && !empty($order['id_user'])) {
+                $message .= ' Poin member berhasil ditambahkan.';
+            }
         } else {
             throw new Exception('Aksi tidak dikenal.');
         }

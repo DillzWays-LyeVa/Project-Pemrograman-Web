@@ -9,9 +9,9 @@ function eEditStaff($value)
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
-$id_user = filter_input(INPUT_GET, 'id_user', FILTER_VALIDATE_INT);
+$id_user = trim($_GET['id_user'] ?? '');
 
-if (!$id_user || $id_user <= 0) {
+if ($id_user === '' || strlen($id_user) > 10) {
     header('Location: kelola_staff.php');
     exit;
 }
@@ -29,7 +29,7 @@ if (!$stmt) {
     die('Gagal menyiapkan query: ' . eEditStaff(mysqli_error($conn)));
 }
 
-mysqli_stmt_bind_param($stmt, 'i', $id_user);
+mysqli_stmt_bind_param($stmt, 's', $id_user);
 mysqli_stmt_execute($stmt);
 
 $result = mysqli_stmt_get_result($stmt);
@@ -158,7 +158,7 @@ if (!$row) {
                 <input
                     type="hidden"
                     name="id_user"
-                    value="<?= (int) $row['id_user']; ?>"
+                    value="<?= eEditStaff($row['id_user']); ?>"
                 >
 
                 <div class="group">
@@ -167,7 +167,7 @@ if (!$row) {
                         class="control"
                         type="text"
                         id="id_user_display"
-                        value="<?= (int) $row['id_user']; ?>"
+                        value="<?= eEditStaff($row['id_user']); ?>"
                         readonly
                     >
                 </div>

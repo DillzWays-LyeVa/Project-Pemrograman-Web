@@ -170,7 +170,7 @@ function renderAdminSidebar($active = '')
         $class = $active === $file ? ' class="active"' : '';
         echo '<a' . $class . ' href="' . e($file) . '">' . e($label) . '</a>';
     }
-    echo '<a href="../auth/logout.php" class="logout-link">Logout</a></aside>';
+    echo '<a href="/Project-Pemrograman-Web/auth/logout.php" class="logout-link">Logout</a></aside>';
 }
 
 function renderCashierSidebar($active = '')
@@ -178,8 +178,7 @@ function renderCashierSidebar($active = '')
     $links = [
         'kasir_dashboard.php' => 'Dashboard',
         'transaksi_baru.php' => 'Transaksi Baru',
-        'antrean_pesanan.php' => 'Antrean Pesanan',
-        'riwayat_transaksi.php' => 'Riwayat Transaksi'
+        'antrean_pesanan.php' => 'Antrean Pesanan'
     ];
 
     echo '<aside class="sidebar"><h2>☕ SEMPAT COFFEE</h2><p>Panel Kasir</p>';
@@ -187,35 +186,32 @@ function renderCashierSidebar($active = '')
         $class = $active === $file ? ' class="active"' : '';
         echo '<a' . $class . ' href="' . e($file) . '">' . e($label) . '</a>';
     }
-    echo '<a href="../auth/logout.php" class="logout-link">Logout</a></aside>';
+    echo '<a href="/Project-Pemrograman-Web/auth/logout.php" class="logout-link">Logout</a></aside>';
 }
 
 //id_menu
 
-function prefixKategoriMenu($kategori) {
-
-    $daftarPrefix = [
-        'Coffee'     => 'KP',
-        'Non-Coffee' => 'NK',
-        'Tea'        => 'TH',
-        'Snack'      => 'SN',
-        'Food'       => 'FD',
-        'Dessert'    => 'DS',
-        'Signature'  => 'SG'
-    ];
-
-    if (!isset($daftarPrefix[$kategori])) {
-        throw new Exception("Kategori menu tidak valid.");
+function prefixKategoriMenu($conn, $kategori) {
+    $stmt = mysqli_prepare($conn, "SELECT prefix_id FROM kategori_menu WHERE nama_kategori = ? AND aktif = 1 LIMIT 1");
+    if (!$stmt) {
+        throw new Exception(mysqli_error($conn));
     }
+    mysqli_stmt_bind_param($stmt, "s", $kategori);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $row = mysqli_fetch_assoc($result);
+    mysqli_stmt_close($stmt);
 
-    return $daftarPrefix[$kategori];
+    if (!$row) {
+        throw new Exception("Kategori menu tidak ditemukan atau tidak aktif.");
+    }
+    return $row['prefix_id'];
 }
-
 
 // Mengunci pembuatan ID berdasarkan kategori.
 function kunciIdMenu($conn, $kategori) {
 
-    $prefix = prefixKategoriMenu($kategori);
+    $prefix = prefixKategoriMenu($conn, $kategori);
     $namaKunci = 'sempat_menu_' . $prefix;
 
     $sql = "SELECT GET_LOCK(?, 10) AS berhasil";

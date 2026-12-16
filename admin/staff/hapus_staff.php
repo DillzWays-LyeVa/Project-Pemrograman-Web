@@ -14,9 +14,9 @@ $nama_staff = '';
 $id_user = 0;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $id_user = filter_var($_POST['id_user'] ?? null, FILTER_VALIDATE_INT);
+    $id_user = trim($_POST['id_user'] ?? '');
 
-    if (!$id_user || $id_user <= 0) {
+    if ($id_user === '' || strlen($id_user) > 10) {
         header('Location: kelola_staff.php');
         exit;
     }
@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$stmt) {
         $pesan_error = 'Gagal menyiapkan query penghapusan.';
     } else {
-        mysqli_stmt_bind_param($stmt, 'i', $id_user);
+        mysqli_stmt_bind_param($stmt, 's', $id_user);
 
         if (mysqli_stmt_execute($stmt)) {
             $deleted = mysqli_stmt_affected_rows($stmt);
@@ -50,9 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 } else {
-    $id_user = filter_input(INPUT_GET, 'id_user', FILTER_VALIDATE_INT);
+    $id_user = trim($_GET['id_user'] ?? '');
 
-    if (!$id_user || $id_user <= 0) {
+    if ($id_user === '' || strlen($id_user) > 10) {
         header('Location: kelola_staff.php');
         exit;
     }
@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         die('Gagal menyiapkan query: ' . eHapusStaff(mysqli_error($conn)));
     }
 
-    mysqli_stmt_bind_param($stmt, 'i', $id_user);
+    mysqli_stmt_bind_param($stmt, 's', $id_user);
     mysqli_stmt_execute($stmt);
 
     $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
@@ -241,7 +241,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <input
                         type="hidden"
                         name="id_user"
-                        value="<?= (int) $id_user; ?>"
+                        value="<?= eHapusStaff($id_user); ?>"
                     >
 
                     <button
