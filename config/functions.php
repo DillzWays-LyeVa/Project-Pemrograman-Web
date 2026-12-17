@@ -192,7 +192,7 @@ function renderCashierSidebar($active = '')
 //id_menu
 
 function prefixKategoriMenu($conn, $kategori) {
-    $stmt = mysqli_prepare($conn, "SELECT prefix_id FROM kategori_menu WHERE nama_kategori = ? AND aktif = 1 LIMIT 1");
+    $stmt = mysqli_prepare($conn, "SELECT prefix_id FROM menu WHERE kategori = ? AND aktif = 1 LIMIT 1");
     if (!$stmt) {
         throw new Exception(mysqli_error($conn));
     }

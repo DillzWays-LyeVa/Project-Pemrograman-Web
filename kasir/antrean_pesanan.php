@@ -351,7 +351,7 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
     <link rel="stylesheet" href="../css/style.css">
 
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap');
 
         :root {
             --coffee: #4b3026;
@@ -378,12 +378,10 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
             font-size: 14px;
         }
 
-        .admin-layout {
-            display: flex;
-            min-height: 100vh;
-        }
+        .admin-layout { display: block; min-height: 100vh; width: 100%; }
 
         .admin-main {
+            width: 100%;
             flex: 1;
             min-width: 0;
             max-width: 1600px;
@@ -870,16 +868,208 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
                 flex-basis: 100%;
             }
         }
+
+        /* SEMPAT COFFEE — CHERRY NOIR VISUAL SYSTEM */
+        :root { --cherry:#b93456; --cherry-dark:#922943; --ink:#211d1f; --cream:#f7f3f0; --paper:#fffdfb; --line:#eadfe0; --muted:#8d8183; --shadow:0 10px 28px rgba(49,25,32,.06); }
+        body { background:var(--cream)!important; color:var(--ink)!important; font-family:'DM Sans',sans-serif!important; }
+        .page-heading h1,.page-title h1 { color:var(--ink)!important; font-family:'Oswald','Arial Narrow',sans-serif!important; font-weight:600!important; letter-spacing:.4px; text-transform:uppercase; }
+        .eyebrow { color:var(--cherry)!important; letter-spacing:2.2px!important; font-weight:700; }
+        .page-heading p,.page-title p,.muted { color:var(--muted)!important; }
+        .panel,.pending-section,.queue-summary-item,.queue-filter,.table-wrap,.table-card,.stat-card,.quick-card,.profile { border-color:var(--line)!important; background:var(--paper)!important; box-shadow:var(--shadow)!important; }
+        .panel h2,.pending-heading h2,.pending-card h3,.section-heading h3,.table-header h3,.welcome-content h2,.queue-summary-item strong,.pending-total strong { color:var(--ink)!important; }
+        .panel h2,.pending-heading h2,.section-heading h3,.table-header h3,.welcome-content h2 { font-family:'Oswald','Arial Narrow',sans-serif!important; letter-spacing:.2px; }
+        .form-control,input,select,textarea { border-color:#dfd2d5!important; border-radius:10px!important; font-family:'DM Sans',sans-serif!important; }
+        .form-control:focus,input:focus,select:focus,textarea:focus { border-color:var(--cherry)!important; box-shadow:0 0 0 3px rgba(185,52,86,.10)!important; outline:none; }
+        .btn,button.btn { min-height:40px; border-radius:999px!important; font-family:'DM Sans',sans-serif!important; font-weight:700!important; transition:.2s ease; }
+        .btn-dark,.btn-primary,.btn:not(.btn-outline) { background:var(--cherry)!important; color:#fff!important; border:1px solid var(--cherry)!important; }
+        .btn-dark:hover,.btn-primary:hover,.btn:not(.btn-outline):hover { background:var(--cherry-dark)!important; border-color:var(--cherry-dark)!important; transform:translateY(-1px); }
+        .btn-outline { border:1px solid #d9a4b2!important; background:#fffdfb!important; color:var(--cherry)!important; }
+        .btn-outline:hover { background:#fbedf1!important; }
+        .back-row { margin:0 0 22px; }
+        .back-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:0 20px; border:1px solid var(--cherry)!important; border-radius:999px!important; background:transparent!important; color:var(--cherry)!important; text-decoration:none!important; font:700 13px 'DM Sans',sans-serif!important; letter-spacing:.1px; transition:.2s ease; }
+        .back-button:hover { background:#fbedf1!important; color:var(--cherry-dark)!important; transform:translateY(-1px); }
+        .status { border-radius:999px!important; }
+        thead th { background:#f4e4e9!important; color:#68404b!important; }
+        tbody tr:hover { background:#fff7f8!important; }
+        .alert,.flash,.notice { border-radius:12px!important; }
+        @media(max-width:700px) { .back-row{margin-bottom:17px;} .back-button{min-height:42px;padding:0 17px;} }
+
+        .queue-summary { grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important; }
+        .pending-card { border-color:var(--line)!important; border-radius:14px!important; }
+        .pending-count { background:#fbedf1!important; color:var(--cherry)!important; }
+        .status { background:#fbedf1; color:var(--cherry); }
+        .status-diproses { background:#e8f0ea!important; color:#47745b!important; }
+        .status-siap_diambil { background:#e9edf4!important; color:#526c8c!important; }
+    
+        /* SEMPAT — SIDEBAR KASIR | CUTE MODERN CHERRY NOIR */
+        .cashier-sidebar,
+        .admin-sidebar,
+        .sidebar {
+            position: sticky !important;
+            top: 0;
+            align-self: flex-start;
+            display: flex !important;
+            flex-direction: column !important;
+            flex: 0 0 258px !important;
+            width: 258px !important;
+            min-height: 100vh !important;
+            padding: 30px 19px 24px !important;
+            background: #242124 !important;
+            color: #FFFCFA !important;
+            border-right: 1px solid rgba(243,221,226,.10);
+            box-shadow: 8px 0 28px rgba(36,33,36,.10) !important;
+        }
+        .cashier-sidebar h2,
+        .admin-sidebar h2,
+        .sidebar h2,
+        .cashier-sidebar h3,
+        .admin-sidebar h3,
+        .sidebar h3 {
+            margin: 0 0 6px !important;
+            color: #FFFCFA !important;
+            font-family: 'Bebas Neue', sans-serif !important;
+            font-size: 31px !important;
+            font-weight: 400 !important;
+            letter-spacing: .08em;
+        }
+        .cashier-sidebar p,
+        .admin-sidebar p,
+        .sidebar p {
+            color: #BDB4B7;
+            font-family: 'Open Sans', sans-serif !important;
+        }
+        .cashier-sidebar a,
+        .admin-sidebar a,
+        .sidebar a {
+            display: flex !important;
+            align-items: center;
+            gap: 11px;
+            min-height: 45px;
+            margin: 4px 0 !important;
+            padding: 11px 14px !important;
+            border: 1px solid transparent;
+            border-radius: 13px !important;
+            background: transparent;
+            color: #E8E1E3 !important;
+            font-family: 'Open Sans', sans-serif !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            text-decoration: none;
+            transition: background .2s ease, color .2s ease, transform .2s ease, border-color .2s ease;
+        }
+        .cashier-sidebar a:hover,
+        .admin-sidebar a:hover,
+        .sidebar a:hover {
+            background: rgba(255,252,250,.08) !important;
+            border-color: rgba(243,221,226,.12);
+            color: #FFFFFF !important;
+            transform: translateX(2px);
+        }
+        .cashier-sidebar a.active,
+        .admin-sidebar a.active,
+        .sidebar a.active {
+            background: #C52E50 !important;
+            border-color: rgba(255,252,250,.12);
+            color: #FFFFFF !important;
+            box-shadow: 0 7px 18px rgba(197,46,80,.22);
+        }
+        .cashier-sidebar .sidebar-brand,
+        .admin-sidebar .sidebar-brand,
+        .sidebar .brand {
+            padding: 0 12px 25px !important;
+            margin: 0 0 25px !important;
+            border-bottom: 1px solid rgba(243,221,226,.16) !important;
+        }
+        .cashier-sidebar .sidebar-brand p,
+        .admin-sidebar .sidebar-brand p,
+        .sidebar .brand p {
+            margin-top: 7px;
+            color: #BDB4B7 !important;
+            font-size: 9px !important;
+            font-weight: 700;
+            letter-spacing: 2px;
+            line-height: 1.6;
+        }
+        .cashier-sidebar .menu-label,
+        .admin-sidebar .menu-label,
+        .sidebar .menu-label,
+        .cashier-sidebar .sidebar-label,
+        .admin-sidebar .sidebar-label,
+        .sidebar .sidebar-label {
+            margin: 13px 10px 9px !important;
+            padding: 0 2px;
+            color: #A99EA2 !important;
+            font-family: 'Open Sans', sans-serif !important;
+            font-size: 9px !important;
+            font-weight: 800 !important;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+        }
+        .cashier-sidebar .sidebar-menu,
+        .admin-sidebar .sidebar-menu,
+        .sidebar .sidebar-menu,
+        .cashier-sidebar nav,
+        .admin-sidebar nav,
+        .sidebar nav {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .cashier-sidebar .menu-icon,
+        .admin-sidebar .menu-icon,
+        .sidebar .menu-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            min-width: 22px;
+            color: #F3DDE2;
+            font-size: 16px;
+        }
+        .cashier-sidebar .sidebar-bottom,
+        .admin-sidebar .sidebar-bottom,
+        .sidebar .sidebar-bottom {
+            margin-top: auto !important;
+            padding-top: 20px !important;
+            border-top: 1px solid rgba(243,221,226,.16) !important;
+        }
+        .cashier-sidebar a.logout,
+        .admin-sidebar a.logout,
+        .sidebar a.logout {
+            color: #F3DDE2 !important;
+        }
+        @media (max-width: 700px) {
+            .cashier-sidebar,
+            .admin-sidebar,
+            .sidebar {
+                position: relative !important;
+                width: 100% !important;
+                flex: 0 0 auto !important;
+                min-height: auto !important;
+                padding: 20px 16px !important;
+            }
+            .cashier-sidebar .sidebar-brand,
+            .admin-sidebar .sidebar-brand,
+            .sidebar .brand {
+                padding-bottom: 15px !important;
+                margin-bottom: 14px !important;
+            }
+            .cashier-sidebar .sidebar-bottom,
+            .admin-sidebar .sidebar-bottom,
+            .sidebar .sidebar-bottom {
+                margin-top: 12px !important;
+                padding-top: 10px !important;
+            }
+        }
+
     </style>
 </head>
 
 <body>
 
 <div class="admin-layout">
-
-    <?php renderCashierSidebar('antrean_pesanan.php'); ?>
-
-    <main class="admin-main">
+<main class="admin-main">
+        <div class="back-row"><a class="back-button" href="kasir_dashboard.php">← Kembali ke Dashboard Kasir</a></div>
 
         <!-- JUDUL HALAMAN -->
         <div class="page-heading">
@@ -1312,3 +1502,7 @@ while ($countRow = mysqli_fetch_assoc($countResult)) {
 
 </body>
 </html>
+
+<style>
+.admin-layout{display:block!important;width:100%;}.admin-main{width:100%;max-width:1600px;margin:0 auto;}
+</style>

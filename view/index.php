@@ -3,584 +3,405 @@ include '../config/koneksi.php';
 
 $bestSeller = [
     [
-        'nama' => 'Kopi Kenangan Mantan',
-        'deskripsi' => 'Espresso, susu segar, dan gula aren dengan perpaduan rasa yang istimewa.',
+        'nama' => 'Matcha Latte',
+        'deskripsi' => 'Perpaduan matcha lembut dan susu segar untuk menemani jeda kecilmu.',
         'harga' => 18000,
-        'foto' => 'kopikenangan.jpg',
+        'foto' => 'matcha_latte.jpg',
         'label' => 'BEST SELLER'
     ],
     [
-        'nama' => 'Signature Coffee',
-        'deskripsi' => 'Racikan kopi khas SEMPAT untuk menemani waktu santaimu.',
+        'nama' => 'Salted Caramel Milk',
+        'deskripsi' => 'Susu creamy dengan perpaduan karamel manis dan sedikit sentuhan rasa asin.',
         'harga' => 20000,
-        'foto' => 'kopikenangan1.jpg',
-        'label' => 'OUR FAVORITE'
+        'foto' => 'menu_6b214c6ec55e15.95579642.jpg',
+        'label' => 'SEMPAT FAVORITE'
     ],
     [
-        'nama' => 'Caramel Coffee',
-        'deskripsi' => 'Kopi dengan sentuhan karamel yang lembut dan nikmat.',
+        'nama' => 'Creamy Latte',
+        'deskripsi' => 'Espresso dan susu creamy dengan rasa lembut di setiap tegukan.',
         'harga' => 22000,
-        'foto' => 'kopikenangan2.jpg',
-        'label' => 'RECOMMENDED'
+        'foto' => 'menu_6b2157b7432b12.38806437.jpg',
+        'label' => 'MUST TRY'
     ]
 ];
 
 function hargaHome($harga) {
-    return 'Rp ' . number_format($harga, 0, ',', '.');
+    return 'Rp ' . number_format((int) $harga, 0, ',', '.');
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#242124">
+    <meta name="description" content="SEMPAT Coffee — Sejenak Melepas Penat. Temukan kopi dan menu favorit untuk menemani waktumu.">
+    <title>SEMPAT Coffee — Sejenak Melepas Penat</title>
 
-<title>SEMPAT Coffee — Sejenak Melepas Penat</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
 
-<link rel="stylesheet" href="../css/style.css">
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap');
 
-<style>
 :root {
-    --cream: #f3e9dc;
-    --paper: #fcf8f2;
-    --brown: #493329;
-    --dark: #30211c;
-    --caramel: #b97852;
-    --muted: #88766a;
+    --cn-charcoal: #242124;
+    --cn-cherry: #C52E50;
+    --cn-ivory: #F5F2EF;
+    --cn-blush: #F3DDE2;
+    --cn-white: #FFFCFA;
+    --cn-stone: #D9D5D2;
+    --cn-muted: #82777C;
+    --cn-shadow: 0 16px 42px rgba(36, 33, 36, .09);
+    --cn-radius: 22px;
 }
 
-* {
-    box-sizing: border-box;
-}
-
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 body {
     margin: 0;
-    background: var(--cream);
-    color: var(--brown);
-    font-family: 'DM Sans', sans-serif;
+    background: var(--cn-ivory);
+    color: var(--cn-charcoal);
+    font-family: 'Open Sans', sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
+a { color: inherit; text-decoration: none; transition: color .2s ease, background .2s ease, transform .2s ease; }
+img { max-width: 100%; }
+.sem-container { width: min(1160px, 92%); margin-inline: auto; }
 
-a {
-    text-decoration: none;
+h1, h2, h3, h4, .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-weight: 400;
+    letter-spacing: .035em;
 }
-
-.sem-container {
-    width: min(1180px, 90%);
-    margin: auto;
-}
+button, input, select, textarea { font-family: 'Open Sans', sans-serif; }
+:focus-visible { outline: 3px solid rgba(197, 46, 80, .25); outline-offset: 3px; }
 
 /* NAVBAR */
-
 .sem-nav {
-    padding: 22px 0;
-    background: var(--cream);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(36, 33, 36, .97);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 8px 26px rgba(36, 33, 36, .14);
 }
-
 .sem-nav-inner {
+    min-height: 78px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 26px;
 }
-
 .sem-logo {
-    font-family: 'Playfair Display', serif;
-    font-size: 27px;
-    font-weight: 700;
-    letter-spacing: 2px;
-    color: var(--brown);
+    color: var(--cn-white);
+    font: 400 34px 'Bebas Neue', sans-serif;
+    letter-spacing: .09em;
+    white-space: nowrap;
 }
-
-.sem-logo span {
-    color: var(--caramel);
-}
-
-.sem-nav-links {
-    display: flex;
-    align-items: center;
-    gap: 32px;
-}
-
+.sem-logo span { color: #F3A6B8; }
+.sem-nav-links { display: flex; align-items: center; gap: 30px; }
 .sem-nav-links a {
-    color: var(--brown);
+    color: #FFFCFA;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
 }
-
-.sem-nav-links a:hover,
-.sem-nav-links a.active {
-    color: var(--caramel);
-}
-
+.sem-nav-links a:hover, .sem-nav-links a.active { color: #F3A6B8; }
 .sem-nav-links .nav-login {
     padding: 11px 22px;
-    background: var(--brown);
+    border-radius: 999px;
+    background: var(--cn-cherry);
     color: white;
-    border-radius: 3px;
+    box-shadow: 0 7px 18px rgba(197, 46, 80, .2);
+}
+.sem-nav-links .nav-login:hover {
+    color: white;
+    background: #A92342;
+    transform: translateY(-2px);
 }
 
 /* HERO */
-
 .sem-hero {
-    min-height: 510px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    background: var(--paper);
-    margin-top: 18px;
+    grid-template-columns: 1.02fr .98fr;
+    min-height: 550px;
+    margin-top: 28px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.85);
+    border-radius: 30px;
+    background: linear-gradient(125deg, var(--cn-white), #F9E9ED);
+    box-shadow: var(--cn-shadow);
 }
-
 .sem-hero-content {
+    position: relative;
     display: flex;
     flex-direction: column;
-    justify-content: center;
     align-items: flex-start;
-    padding: 65px 10%;
+    justify-content: center;
+    padding: clamp(34px, 5.5vw, 72px);
 }
-
-.sem-overline {
-    color: var(--caramel);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 3px;
-}
-
-.sem-hero h1 {
-    max-width: 490px;
-    margin: 22px 0;
-    color: var(--dark);
-    font-family: 'Playfair Display', serif;
-    font-size: clamp(42px, 5vw, 66px);
-    line-height: 1.12;
-    font-weight: 500;
-}
-
-.sem-hero h1 em {
-    color: var(--caramel);
-    font-weight: 500;
-}
-
-.sem-hero-content p {
-    max-width: 400px;
-    color: var(--muted);
-    font-size: 14px;
-    line-height: 1.9;
-    margin: 0 0 30px;
-}
-
-.sem-button {
-    display: inline-block;
-    padding: 15px 25px;
-    background: var(--brown);
-    color: white;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    transition: .2s;
-}
-
-.sem-button:hover {
-    background: var(--caramel);
-}
-
-.sem-hero-image {
-    min-height: 510px;
-    overflow: hidden;
-    background: #e1d0bd;
-}
-
-.sem-hero-image img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-/* INTRO STRIP */
-
-.sem-intro {
-    padding: 38px 10px;
-    text-align: center;
-    border-bottom: 1px solid #dfd0c1;
-}
-
-.sem-intro p {
-    margin: 0;
-    color: var(--brown);
-    font-family: 'Playfair Display', serif;
-    font-size: 21px;
-    font-style: italic;
-}
-
-/* SECTION */
-
-.sem-section {
-    padding: 90px 0;
-}
-
-.sem-section-heading {
-    text-align: center;
-    margin-bottom: 42px;
-}
-
-.sem-section-heading span {
-    color: var(--caramel);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 3px;
-}
-
-.sem-section-heading h2 {
-    margin: 12px 0;
-    font-family: 'Playfair Display', serif;
-    color: var(--dark);
-    font-size: 39px;
-    font-weight: 500;
-}
-
-.sem-section-heading p {
-    color: var(--muted);
-    font-size: 13px;
-}
-
-/* PRODUCTS */
-
-.sem-products {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 24px;
-}
-
-.sem-product {
-    background: var(--paper);
-}
-
-.sem-product-image {
-    height: 310px;
-    position: relative;
-    overflow: hidden;
-    background: #e5d8ca;
-}
-
-.sem-product-image img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-    transition: transform .5s ease;
-}
-
-.sem-product:hover .sem-product-image img {
-    transform: scale(1.06);
-}
-
-.sem-product-label {
+.sem-hero-content::before {
+    content: '';
     position: absolute;
-    top: 15px;
-    left: 15px;
-    background: var(--paper);
-    padding: 8px 11px;
-    color: var(--brown);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 1px;
+    width: 180px;
+    height: 180px;
+    right: -90px;
+    bottom: -110px;
+    border-radius: 50%;
+    background: rgba(197, 46, 80, .07);
 }
-
-.sem-product-body {
-    padding: 22px;
-}
-
-.sem-product-body h3 {
-    margin: 0 0 9px;
-    font-family: 'Playfair Display', serif;
-    font-size: 21px;
-    font-weight: 600;
-    color: var(--dark);
-}
-
-.sem-product-body p {
-    min-height: 57px;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.8;
-}
-
-.sem-product-bottom {
-    display: flex;
-    justify-content: space-between;
+.sem-overline {
+    display: inline-flex;
     align-items: center;
     gap: 10px;
-    padding-top: 14px;
-    border-top: 1px solid #e8ddd1;
-}
-
-.sem-price {
-    color: var(--caramel);
-    font-size: 15px;
-    font-weight: 700;
-}
-
-.sem-product-bottom a {
-    color: var(--brown);
-    font-size: 11px;
-    font-weight: 700;
-    border-bottom: 1px solid var(--caramel);
-    padding-bottom: 4px;
-}
-
-/* BRAND STORY */
-
-.sem-story {
-    display: grid;
-    grid-template-columns: 1.05fr 1fr;
-    gap: 65px;
-    align-items: center;
-    background: var(--paper);
-    padding: 35px;
-}
-
-.sem-story-image {
-    height: 420px;
-    overflow: hidden;
-}
-
-.sem-story-image img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.sem-story-content {
-    padding: 25px;
-}
-
-.sem-story-content h2 {
-    font-family: 'Playfair Display', serif;
-    font-size: 43px;
-    font-weight: 500;
-    line-height: 1.2;
-    color: var(--dark);
-    margin: 18px 0;
-}
-
-.sem-story-content p {
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 2;
-}
-
-.sem-signature {
-    margin-top: 25px;
-    color: var(--caramel);
-    font-family: 'Playfair Display', serif;
-    font-style: italic;
-    font-size: 22px;
-}
-
-/* VALUES */
-
-.sem-values {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    border-top: 1px solid #ddcbbb;
-    border-bottom: 1px solid #ddcbbb;
-}
-
-.sem-value {
-    padding: 35px 25px;
-    text-align: center;
-}
-
-.sem-value + .sem-value {
-    border-left: 1px solid #ddcbbb;
-}
-
-.sem-value-icon {
-    font-size: 27px;
-    margin-bottom: 15px;
-}
-
-.sem-value h3 {
-    font-family: 'Playfair Display', serif;
-    font-size: 20px;
-    color: var(--dark);
-}
-
-.sem-value p {
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.8;
-}
-
-/* CTA */
-
-.sem-cta {
-    padding: 85px 20px;
-    text-align: center;
-    background: var(--brown);
-    color: white;
-}
-
-.sem-cta span {
-    color: #d8a17e;
+    color: var(--cn-cherry);
     font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 3px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
 }
-
-.sem-cta h2 {
-    margin: 17px 0;
-    color: white;
-    font-family: 'Playfair Display', serif;
-    font-size: clamp(32px, 4vw, 47px);
-    font-weight: 500;
+.sem-overline::before {
+    content: '';
+    width: 26px;
+    height: 2px;
+    background: var(--cn-cherry);
 }
-
-.sem-cta p {
-    color: #dfd0c4;
-    font-size: 13px;
-    margin-bottom: 28px;
+.sem-hero h1 {
+    position: relative;
+    max-width: 560px;
+    margin: 22px 0 18px;
+    color: var(--cn-charcoal);
+    font: 400 clamp(52px, 6vw, 82px)/.98 'Bebas Neue', sans-serif;
+    letter-spacing: .015em;
 }
-
-.sem-cta a {
-    display: inline-block;
-    padding: 14px 25px;
-    background: var(--caramel);
-    color: white;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1px;
-}
-
-/* FOOTER */
-
-.sem-footer {
-    padding: 55px 0 20px;
-    background: var(--dark);
-    color: white;
-}
-
-.sem-footer-grid {
-    display: grid;
-    grid-template-columns: 1.4fr 1fr 1fr;
-    gap: 40px;
-    margin-bottom: 35px;
-}
-
-.sem-footer h3 {
-    font-family: 'Playfair Display', serif;
-    font-size: 25px;
-}
-
-.sem-footer h4 {
-    font-size: 13px;
-}
-
-.sem-footer p {
-    color: #cbb9aa;
-    font-size: 12px;
+.sem-hero h1 em { color: var(--cn-cherry); font-style: normal; }
+.sem-hero-content p {
+    max-width: 440px;
+    margin: 0 0 30px;
+    color: var(--cn-muted);
+    font-size: 14px;
     line-height: 1.9;
 }
-
-.sem-footer-bottom {
-    padding-top: 20px;
-    border-top: 1px solid #58443a;
-    text-align: center;
-    color: #bba99b;
+.sem-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.sem-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 49px;
+    padding: 0 24px;
+    border: 1px solid var(--cn-cherry);
+    border-radius: 999px;
+    background: var(--cn-cherry);
+    color: white;
     font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .7px;
+    transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
+}
+.sem-button:hover {
+    transform: translateY(-3px);
+    background: #A92342;
+    border-color: #A92342;
+    color: white;
+    box-shadow: 0 10px 22px rgba(197, 46, 80, .2);
+}
+.sem-button-outline {
+    background: transparent;
+    color: var(--cn-charcoal);
+    border-color: var(--cn-stone);
+}
+.sem-button-outline:hover { color: white; border-color: var(--cn-cherry); }
+.sem-hero-image { position: relative; min-height: 550px; background: var(--cn-blush); }
+.sem-hero-image img { display: block; width: 100%; height: 100%; min-height: 550px; object-fit: cover; }
+.sem-image-note {
+    position: absolute;
+    right: 22px;
+    bottom: 22px;
+    padding: 13px 18px;
+    border: 1px solid rgba(255,255,255,.7);
+    border-radius: 16px;
+    background: rgba(255,252,250,.93);
+    color: var(--cn-charcoal);
+    box-shadow: 0 8px 25px rgba(36,33,36,.12);
+    font: 600 12px 'Open Sans', sans-serif;
 }
 
-/* RESPONSIVE */
-
-@media(max-width: 800px) {
-    .sem-hero {
-        grid-template-columns: 1fr;
-    }
-
-    .sem-hero-image {
-        min-height: 350px;
-        grid-row: 1;
-    }
-
-    .sem-hero-content {
-        padding: 45px 8%;
-    }
-
-    .sem-products {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .sem-story {
-        grid-template-columns: 1fr;
-        gap: 15px;
-    }
-
-    .sem-story-image {
-        height: 330px;
-    }
+/* INTRO */
+.sem-intro {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 36px 10px;
+    text-align: center;
+}
+.sem-intro::before, .sem-intro::after {
+    content: '';
+    width: min(100px, 12vw);
+    height: 1px;
+    background: var(--cn-stone);
+}
+.sem-intro p {
+    margin: 0;
+    color: var(--cn-charcoal);
+    font: 400 25px 'Bebas Neue', sans-serif;
+    letter-spacing: .06em;
 }
 
-@media(max-width: 560px) {
-    .sem-nav-inner {
-        flex-direction: column;
-        gap: 18px;
-    }
-
-    .sem-nav-links {
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 15px;
-    }
-
-    .sem-products {
-        grid-template-columns: 1fr;
-    }
-
-    .sem-product-image {
-        height: 280px;
-    }
-
-    .sem-values {
-        grid-template-columns: 1fr;
-    }
-
-    .sem-value + .sem-value {
-        border-left: 0;
-        border-top: 1px solid #ddcbbb;
-    }
-
-    .sem-story {
-        padding: 18px;
-    }
-
-    .sem-story-content {
-        padding: 12px;
-    }
-
-    .sem-story-content h2 {
-        font-size: 34px;
-    }
-
-    .sem-footer-grid {
-        grid-template-columns: 1fr;
-        gap: 15px;
-    }
+/* SECTIONS */
+.sem-section { padding: 76px 0; }
+.sem-section-heading { margin-bottom: 38px; text-align: center; }
+.sem-section-heading span {
+    color: var(--cn-cherry);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 2.6px;
 }
+.sem-section-heading h2 {
+    margin: 12px 0 9px;
+    color: var(--cn-charcoal);
+    font: 400 clamp(39px, 4.5vw, 56px)/1 'Bebas Neue', sans-serif;
+    letter-spacing: .04em;
+}
+.sem-section-heading p { margin: 0; color: var(--cn-muted); font-size: 13px; }
+
+/* PRODUCT CARDS */
+.sem-products { display: grid; grid-template-columns: repeat(3, 1fr); gap: 23px; }
+.sem-product {
+    overflow: hidden;
+    border: 1px solid #E9E3E2;
+    border-radius: var(--cn-radius);
+    background: var(--cn-white);
+    box-shadow: 0 8px 24px rgba(36,33,36,.055);
+    transition: transform .25s ease, box-shadow .25s ease;
+}
+.sem-product:hover { transform: translateY(-7px); box-shadow: var(--cn-shadow); }
+.sem-product-image { position: relative; height: 285px; overflow: hidden; background: var(--cn-blush); }
+.sem-product-image img {
+    display: block; width: 100%; height: 100%; object-fit: cover;
+    transition: transform .55s ease;
+}
+.sem-product:hover .sem-product-image img { transform: scale(1.06); }
+.sem-product-label {
+    position: absolute; top: 16px; left: 16px;
+    padding: 8px 12px; border-radius: 999px;
+    background: var(--cn-cherry); color: white;
+    font: 700 10px 'Open Sans', sans-serif; letter-spacing: .8px;
+}
+.sem-product-body { padding: 22px; }
+.sem-product-body h3 {
+    margin: 0 0 9px; color: var(--cn-charcoal);
+    font: 400 27px 'Bebas Neue', sans-serif; letter-spacing: .04em;
+}
+.sem-product-body p { min-height: 48px; margin: 0 0 18px; color: var(--cn-muted); font-size: 12px; line-height: 1.8; }
+.sem-product-bottom {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding-top: 15px; border-top: 1px solid #ECE6E5;
+}
+.sem-price { color: var(--cn-cherry); font-size: 15px; font-weight: 800; }
+.sem-product-bottom a {
+    color: var(--cn-charcoal); font-size: 10px; font-weight: 800; letter-spacing: .5px;
+    border-bottom: 2px solid var(--cn-blush); padding-bottom: 4px;
+}
+.sem-product-bottom a:hover { color: var(--cn-cherry); }
+
+/* STORY */
+.sem-story {
+    display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 50px;
+    padding: 24px; border: 1px solid #E9E3E2;
+    border-radius: 28px; background: var(--cn-white); box-shadow: var(--cn-shadow);
+}
+.sem-story-image { height: 420px; overflow: hidden; border-radius: 21px; background: var(--cn-blush); }
+.sem-story-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sem-story-content { padding: 25px 28px 25px 0; }
+.sem-story-content h2 {
+    margin: 18px 0; color: var(--cn-charcoal);
+    font: 400 clamp(40px, 4.4vw, 56px)/1 'Bebas Neue', sans-serif;
+    letter-spacing: .035em;
+}
+.sem-story-content p { color: var(--cn-muted); font-size: 13px; line-height: 2; }
+.sem-signature { margin-top: 24px; color: var(--cn-cherry); font: 700 13px 'Open Sans', sans-serif; letter-spacing: .4px; }
+
+/* VALUES */
+.sem-values {
+    display: grid; grid-template-columns: repeat(3,1fr);
+    overflow: hidden; border: 1px solid var(--cn-stone); border-radius: 22px; background: var(--cn-white);
+}
+.sem-value { padding: 34px 25px; text-align: center; }
+.sem-value + .sem-value { border-left: 1px solid #E9E3E2; }
+.sem-value-icon {
+    display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 16px;
+    border-radius: 18px; background: var(--cn-blush); color: var(--cn-cherry); font-size: 25px;
+}
+.sem-value h3 { margin: 0 0 9px; color: var(--cn-charcoal); font: 400 27px 'Bebas Neue', sans-serif; letter-spacing: .04em; }
+.sem-value p { max-width: 260px; margin: auto; color: var(--cn-muted); font-size: 12px; line-height: 1.8; }
+
+/* CTA */
+.sem-cta {
+    position: relative; overflow: hidden; margin-top: 28px; padding: 82px 20px;
+    background: var(--cn-charcoal); color: white; text-align: center;
+}
+.sem-cta::before, .sem-cta::after {
+    content: ''; position: absolute; width: 240px; height: 240px; border-radius: 50%;
+    border: 1px solid rgba(243,221,226,.2);
+}
+.sem-cta::before { top: -145px; left: -60px; }
+.sem-cta::after { right: -70px; bottom: -165px; width: 310px; height: 310px; }
+.sem-cta span { color: #F3A6B8; font-size: 10px; font-weight: 800; letter-spacing: 2.8px; }
+.sem-cta h2 { margin: 17px 0 12px; color: white; font: 400 clamp(40px,4.5vw,58px)/1 'Bebas Neue',sans-serif; letter-spacing: .04em; }
+.sem-cta p { margin: 0 0 27px; color: #D9D5D2; font-size: 13px; }
+.sem-cta .sem-button { position: relative; z-index: 1; }
+
+/* FOOTER */
+.sem-footer { padding: 55px 0 20px; background: #1D1B1E; color: white; }
+.sem-footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 40px; margin-bottom: 35px; }
+.sem-footer h3 { margin: 0 0 12px; color: #F3A6B8; font: 400 38px 'Bebas Neue',sans-serif; letter-spacing: .08em; }
+.sem-footer h4 { margin: 7px 0 14px; color: #F3DDE2; font: 400 21px 'Bebas Neue',sans-serif; letter-spacing: .06em; }
+.sem-footer p { margin: 0; color: #C8C1C4; font-size: 12px; line-height: 2; }
+.sem-footer-bottom { padding-top: 20px; border-top: 1px solid #494448; text-align: center; color: #A9A1A5; font-size: 11px; }
+
+@media (max-width: 850px) {
+    .sem-hero { grid-template-columns: 1fr 1fr; min-height: 470px; }
+    .sem-hero-image, .sem-hero-image img { min-height: 470px; }
+    .sem-hero-content { padding: 34px; }
+    .sem-story { gap: 28px; }
+    .sem-story-image { height: 360px; }
+}
+@media (max-width: 680px) {
+    .sem-nav-inner { min-height: auto; padding: 17px 0; flex-direction: column; gap: 14px; }
+    .sem-nav-links { flex-wrap: wrap; justify-content: center; gap: 13px 20px; }
+    .sem-nav-links a { font-size: 12px; }
+    .sem-hero { display: flex; flex-direction: column; margin-top: 18px; border-radius: 22px; }
+    .sem-hero-content { padding: 34px 27px 38px; }
+    .sem-hero h1 { font-size: clamp(54px, 13vw, 70px); }
+    .sem-hero-image, .sem-hero-image img { min-height: 300px; height: 300px; }
+    .sem-intro { padding: 28px 0; gap: 10px; }
+    .sem-intro p { font-size: 21px; }
+    .sem-section { padding: 52px 0; }
+    .sem-products { grid-template-columns: 1fr; gap: 18px; }
+    .sem-product-image { height: 270px; }
+    .sem-story { grid-template-columns: 1fr; gap: 12px; padding: 14px; }
+    .sem-story-image { height: 280px; }
+    .sem-story-content { padding: 18px 12px 22px; }
+    .sem-values { grid-template-columns: 1fr; }
+    .sem-value + .sem-value { border-left: 0; border-top: 1px solid #E9E3E2; }
+    .sem-footer-grid { grid-template-columns: 1fr; gap: 24px; }
+    .sem-cta { padding: 65px 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
 </style>
 </head>
-
 <body>
 
-<!-- NAVBAR -->
 <nav class="sem-nav">
     <div class="sem-container sem-nav-inner">
-
-        <a href="index.php" class="sem-logo">
-            SEMPAT<span>.</span>
-        </a>
+        <a href="index.php" class="sem-logo">SEMPAT</a>
 
         <div class="sem-nav-links">
             <a href="index.php" class="active">Beranda</a>
@@ -593,254 +414,141 @@ a {
                 <a href="../auth/auth_login.php" class="nav-login">Login</a>
             <?php endif; ?>
         </div>
-
     </div>
 </nav>
 
-
 <main>
-
-    <!-- HERO -->
     <section class="sem-container sem-hero">
-
         <div class="sem-hero-content">
-
-            <span class="sem-overline">
-                A LITTLE MOMENT FOR YOURSELF
-            </span>
-
-            <h1>
-                Take a break.<br>
-                Enjoy your <em>coffee.</em>
-            </h1>
-
+            <span class="sem-overline">A LITTLE MOMENT FOR YOURSELF</span>
+            <h1>Take a break.<br>Enjoy your <em>coffee.</em></h1>
             <p>
                 Di tengah kesibukan, selalu ada waktu untuk berhenti sejenak.
                 Nikmati secangkir kopi dan temukan kembali momen terbaikmu
                 bersama SEMPAT Coffee.
             </p>
-
-            <a href="menu.php" class="sem-button">
-                EXPLORE OUR MENU &nbsp; ↗
-            </a>
-
-            <a href="../customer/buat_pesanan.php" class="sem-button">
-                ORDER NOW! &nbsp; ↗
-            </a>
-
+            <div class="sem-hero-actions">
+                <a href="menu.php" class="sem-button">EXPLORE OUR MENU <span aria-hidden="true">↗</span></a>
+                <a href="../customer/buat_pesanan.php" class="sem-button sem-button-outline">ORDER NOW <span aria-hidden="true">↗</span></a>
+            </div>
         </div>
 
         <div class="sem-hero-image">
-            <img
-                src="../assets/image/kopikenangan.jpg"
-                alt="Signature Coffee SEMPAT"
-            >
+            <img src="../assets/image/menu_6b214cf73cae00.41827830.jpg" alt="Minuman pilihan SEMPAT Coffee">
+            <div class="sem-image-note">A little pause, a better day.</div>
         </div>
-
     </section>
 
-
-    <!-- INTRO -->
     <div class="sem-container sem-intro">
         <p>“Sejenak Melepas Penat.”</p>
     </div>
 
-
-    <!-- BEST SELLER -->
     <section class="sem-container sem-section">
-
         <div class="sem-section-heading">
             <span>FRESHLY MADE FOR YOU</span>
             <h2>Our Favorites</h2>
-            <p>Some little happiness in every cup.</p>
+            <p>Little treats to make your day feel warmer.</p>
         </div>
 
         <div class="sem-products">
-
             <?php foreach ($bestSeller as $menu): ?>
-
                 <article class="sem-product">
-
                     <div class="sem-product-image">
-
-                        <span class="sem-product-label">
-                            <?= htmlspecialchars($menu['label']); ?>
-                        </span>
-
+                        <span class="sem-product-label"><?= htmlspecialchars($menu['label'], ENT_QUOTES, 'UTF-8'); ?></span>
                         <img
-                            src="../assets/image/<?= htmlspecialchars($menu['foto']); ?>"
-                            alt="<?= htmlspecialchars($menu['nama']); ?>"
+                            src="../assets/image/<?= htmlspecialchars($menu['foto'], ENT_QUOTES, 'UTF-8'); ?>"
+                            alt="<?= htmlspecialchars($menu['nama'], ENT_QUOTES, 'UTF-8'); ?>"
+                            loading="lazy"
                         >
-
                     </div>
-
                     <div class="sem-product-body">
-
-                        <h3>
-                            <?= htmlspecialchars($menu['nama']); ?>
-                        </h3>
-
-                        <p>
-                            <?= htmlspecialchars($menu['deskripsi']); ?>
-                        </p>
-
+                        <h3><?= htmlspecialchars($menu['nama'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                        <p><?= htmlspecialchars($menu['deskripsi'], ENT_QUOTES, 'UTF-8'); ?></p>
                         <div class="sem-product-bottom">
-
-                            <span class="sem-price">
-                                <?= hargaHome($menu['harga']); ?>
-                            </span>
-
-                            <a href="menu.php">
-                                DISCOVER MENU ↗
-                            </a>
-
+                            <span class="sem-price"><?= hargaHome($menu['harga']); ?></span>
+                            <a href="menu.php">DISCOVER MENU ↗</a>
                         </div>
-
                     </div>
-
                 </article>
-
             <?php endforeach; ?>
-
         </div>
-
     </section>
 
-
-    <!-- BRAND STORY -->
     <section class="sem-container sem-section">
-
         <div class="sem-story">
-
             <div class="sem-story-image">
-                <img
-                    src="../assets/image/kopikenangan1.jpg"
-                    alt="Coffee moment at SEMPAT"
-                >
+                <img src="../assets/image/menu_6b2157b7432b12.38806437.jpg" alt="Latte hangat SEMPAT Coffee" loading="lazy">
             </div>
-
             <div class="sem-story-content">
-
                 <span class="sem-overline">A STORY BEHIND EVERY CUP</span>
-
-                <h2>
-                    More than coffee, it's a moment for you.
-                </h2>
-
+                <h2>More than coffee, it's a moment for you.</h2>
                 <p>
                     SEMPAT hadir dari sebuah pemikiran sederhana:
                     setiap orang membutuhkan waktu untuk dirinya sendiri.
                 </p>
-
                 <p>
-                    Bukan hanya tentang kopi, tetapi juga tentang
-                    menikmati waktu, mengistirahatkan pikiran,
-                    dan memulai kembali dengan semangat baru.
+                    Bukan hanya tentang kopi, tetapi juga tentang menikmati waktu,
+                    mengistirahatkan pikiran, dan memulai kembali dengan semangat baru.
                 </p>
-
-                <div class="sem-signature">
-                    Sejenak Melepas Penat.
-                </div>
-
+                <div class="sem-signature">Sejenak Melepas Penat.</div>
             </div>
-
         </div>
-
     </section>
 
-
-    <!-- BRAND VALUES -->
     <section class="sem-container sem-section">
-
         <div class="sem-section-heading">
             <span>THE SEMPAT EXPERIENCE</span>
             <h2>Made for Your Moments</h2>
+            <p>Small details, thoughtfully made for your everyday pause.</p>
         </div>
 
         <div class="sem-values">
-
             <div class="sem-value">
-                <div class="sem-value-icon">☕</div>
+                <br>
                 <h3>Good Coffee</h3>
                 <p>Minuman pilihan dengan cita rasa yang menyenangkan.</p>
             </div>
-
             <div class="sem-value">
-                <div class="sem-value-icon">♡</div>
+                <br>
                 <h3>Made with Care</h3>
                 <p>Setiap pesanan disiapkan dengan perhatian dan sepenuh hati.</p>
             </div>
-
             <div class="sem-value">
-                <div class="sem-value-icon">✳</div>
+                <br>
                 <h3>Your Own Moment</h3>
                 <p>Tempat untuk menikmati jeda kecil di tengah kesibukan.</p>
             </div>
-
         </div>
-
     </section>
 
-
-    <!-- CTA -->
     <section class="sem-cta">
-
         <span>YOUR NEXT COFFEE MOMENT</span>
-
         <h2>Make time for something good.</h2>
-
-        <p>
-            Your day deserves a little coffee break.
-        </p>
-
-        <a href="menu.php">
-            FIND YOUR FAVORITE &nbsp; ↗
-        </a>
-
+        <p>Your day deserves a little coffee break.</p>
+        <a href="menu.php" class="sem-button">FIND YOUR FAVORITE <span aria-hidden="true">↗</span></a>
     </section>
-
 </main>
 
-
-<!-- FOOTER -->
 <footer class="sem-footer">
-
     <div class="sem-container">
-
         <div class="sem-footer-grid">
-
             <div>
-                <h3>SEMPAT.</h3>
-                <p>
-                    Sejenak Melepas Penat.<br>
-                    Take a moment. Breathe. Begin again.
-                </p>
+                <h3>SEMPAT</h3>
+                <p>Sejenak Melepas Penat.<br>Take a moment. Breathe. Begin again.</p>
             </div>
-
             <div>
                 <h4>VISIT US</h4>
-                <p>
-                    Jl. Jend. Sudirman No. 123,<br>
-                    Palembang
-                </p>
+                <p>Jl. Jend. Sudirman No. 123,<br>Palembang</p>
             </div>
-
             <div>
                 <h4>OPENING HOURS</h4>
-                <p>
-                    Monday – Sunday<br>
-                    07.00 – 22.00 WIB
-                </p>
+                <p>Monday – Sunday<br>07.00 – 22.00 WIB</p>
             </div>
-
         </div>
-
         <div class="sem-footer-bottom">
-            &copy; <?= date('Y'); ?> SEMPAT Coffee. All Rights Reserved.
+            &copy; <?= date('Y'); ?> SEMPAT Coffee. UAS Pemrograman Web 
         </div>
-
     </div>
-
 </footer>
 
 </body>

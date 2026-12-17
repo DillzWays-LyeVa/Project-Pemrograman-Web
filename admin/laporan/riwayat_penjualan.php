@@ -3,6 +3,8 @@ require '../../config/koneksi.php';
 require '../../config/cek_akses.php';
 require '../../config/functions.php';
 
+date_default_timezone_set('Asia/Jakarta');
+
 wajibLogin(['admin']);
 
 // ==========================================
@@ -11,8 +13,44 @@ wajibLogin(['admin']);
 
 $filter = $_GET['status'] ?? '';
 $search = trim($_GET['cari'] ?? '');
+$periode = $_GET['periode'] ?? '';
+$allowedStatuses = ['diproses', 'siap_diambil', 'selesai'];
+$allowedPeriods = ['hari_ini', 'minggu_ini', 'bulan', 'tahun'];
 
-$allowedStatuses = ['selesai', 'dibatalkan'];
+if (!in_array($periode, $allowedPeriods, true)) {
+    $periode = '';
+}
+
+$bulan = filter_input(INPUT_GET, 'bulan', FILTER_VALIDATE_INT);
+$tahun = filter_input(INPUT_GET, 'tahun', FILTER_VALIDATE_INT);
+$tahunSekarang = (int) date('Y');
+$bulan = ($bulan >= 1 && $bulan <= 12) ? $bulan : (int) date('n');
+$tahun = ($tahun >= 2018 && $tahun <= $tahunSekarang + 1) ? $tahun : $tahunSekarang;
+
+$dateStart = null;
+$dateEnd = null;
+$today = new DateTimeImmutable('today');
+
+switch ($periode) {
+    case 'hari_ini':
+        $dateStart = $today->format('Y-m-d');
+        $dateEnd = $today->modify('+1 day')->format('Y-m-d');
+        break;
+    case 'minggu_ini':
+        // Minggu berjalan dimulai pada hari Senin.
+        $dateStart = $today->modify('monday this week')->format('Y-m-d');
+        $dateEnd = $today->modify('monday next week')->format('Y-m-d');
+        break;
+    case 'bulan':
+        $monthStart = new DateTimeImmutable(sprintf('%04d-%02d-01', $tahun, $bulan));
+        $dateStart = $monthStart->format('Y-m-d');
+        $dateEnd = $monthStart->modify('+1 month')->format('Y-m-d');
+        break;
+    case 'tahun':
+        $dateStart = sprintf('%04d-01-01', $tahun);
+        $dateEnd = sprintf('%04d-01-01', $tahun + 1);
+        break;
+}
 
 $sql = "
     SELECT
@@ -28,11 +66,18 @@ $sql = "
         b.status_bayar
     FROM pesanan AS p
     LEFT JOIN pembayaran AS b ON b.id_pesanan = p.id_pesanan
-    WHERE p.status_pesanan IN ('selesai', 'dibatalkan')
+    WHERE p.status_pesanan IN ('diproses', 'siap_diambil', 'selesai')
 ";
 
 $params = [];
 $types = '';
+
+if ($dateStart !== null && $dateEnd !== null) {
+    $sql .= " AND p.tgl_pesan >= ? AND p.tgl_pesan < ?";
+    $params[] = $dateStart;
+    $params[] = $dateEnd;
+    $types .= 'ss';
+}
 
 if (in_array($filter, $allowedStatuses, true)) {
     $sql .= " AND p.status_pesanan = ?";
@@ -71,14 +116,33 @@ $orders = mysqli_stmt_get_result($stmt);
 // RINGKASAN RIWAYAT
 // ==========================================
 
-$queryCounts = mysqli_query($conn, "
+$countSql = "
     SELECT
         COUNT(*) AS total_riwayat,
-        SUM(CASE WHEN status_pesanan = 'selesai' THEN 1 ELSE 0 END) AS total_selesai,
-        SUM(CASE WHEN status_pesanan = 'dibatalkan' THEN 1 ELSE 0 END) AS total_dibatalkan
+        SUM(CASE WHEN status_pesanan = 'diproses' THEN 1 ELSE 0 END) AS total_diproses,
+        SUM(CASE WHEN status_pesanan = 'siap_diambil' THEN 1 ELSE 0 END) AS total_siap_diambil,
+        SUM(CASE WHEN status_pesanan = 'selesai' THEN 1 ELSE 0 END) AS total_selesai
     FROM pesanan
-    WHERE status_pesanan IN ('selesai', 'dibatalkan')
-");
+    WHERE status_pesanan IN ('diproses', 'siap_diambil', 'selesai')
+";
+
+$countParams = [];
+$countTypes = '';
+if ($dateStart !== null && $dateEnd !== null) {
+    $countSql .= " AND tgl_pesan >= ? AND tgl_pesan < ?";
+    $countParams = [$dateStart, $dateEnd];
+    $countTypes = 'ss';
+}
+
+$countStmt = mysqli_prepare($conn, $countSql);
+if (!$countStmt) {
+    die('Gagal menyiapkan ringkasan riwayat: ' . mysqli_error($conn));
+}
+if (!empty($countParams)) {
+    bindParams($countStmt, $countTypes, $countParams);
+}
+mysqli_stmt_execute($countStmt);
+$queryCounts = mysqli_stmt_get_result($countStmt);
 
 if (!$queryCounts) {
     die('Gagal mengambil ringkasan riwayat: ' . mysqli_error($conn));
@@ -86,8 +150,80 @@ if (!$queryCounts) {
 
 $historyCounts = mysqli_fetch_assoc($queryCounts);
 $totalRiwayat = (int) ($historyCounts['total_riwayat'] ?? 0);
+$totalDiproses = (int) ($historyCounts['total_diproses'] ?? 0);
+$totalSiapDiambil = (int) ($historyCounts['total_siap_diambil'] ?? 0);
 $totalSelesai = (int) ($historyCounts['total_selesai'] ?? 0);
-$totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
+mysqli_stmt_close($countStmt);
+
+// ==========================================
+// RINGKASAN PENJUALAN BERDASARKAN PERIODE
+// Kartu penjualan selalu menampilkan periode masing-masing,
+// tidak terpengaruh filter periode pada tabel di bawahnya.
+// ==========================================
+
+$todayStart = $today->format('Y-m-d');
+$todayEnd = $today->modify('+1 day')->format('Y-m-d');
+$weekStart = $today->modify('monday this week')->format('Y-m-d');
+$weekEnd = $today->modify('monday next week')->format('Y-m-d');
+$monthStart = $today->modify('first day of this month')->format('Y-m-d');
+$monthEnd = $today->modify('first day of next month')->format('Y-m-d');
+
+$salesSql = "
+    SELECT
+        COALESCE(SUM(total_harga), 0) AS total_penjualan,
+        COUNT(*) AS total_transaksi,
+        COALESCE(SUM(CASE WHEN tgl_pesan >= ? AND tgl_pesan < ? THEN total_harga ELSE 0 END), 0) AS penjualan_hari_ini,
+        SUM(CASE WHEN tgl_pesan >= ? AND tgl_pesan < ? THEN 1 ELSE 0 END) AS transaksi_hari_ini,
+        COALESCE(SUM(CASE WHEN tgl_pesan >= ? AND tgl_pesan < ? THEN total_harga ELSE 0 END), 0) AS penjualan_minggu_ini,
+        SUM(CASE WHEN tgl_pesan >= ? AND tgl_pesan < ? THEN 1 ELSE 0 END) AS transaksi_minggu_ini,
+        COALESCE(SUM(CASE WHEN tgl_pesan >= ? AND tgl_pesan < ? THEN total_harga ELSE 0 END), 0) AS penjualan_bulan_ini,
+        SUM(CASE WHEN tgl_pesan >= ? AND tgl_pesan < ? THEN 1 ELSE 0 END) AS transaksi_bulan_ini
+    FROM pesanan
+    WHERE status_pesanan IN ('diproses', 'siap_diambil', 'selesai')
+";
+
+$salesStmt = mysqli_prepare($conn, $salesSql);
+if (!$salesStmt) {
+    die('Gagal menyiapkan ringkasan penjualan: ' . mysqli_error($conn));
+}
+
+$salesParams = [
+    $todayStart, $todayEnd,
+    $todayStart, $todayEnd,
+    $weekStart, $weekEnd,
+    $weekStart, $weekEnd,
+    $monthStart, $monthEnd,
+    $monthStart, $monthEnd
+];
+bindParams($salesStmt, str_repeat('s', count($salesParams)), $salesParams);
+mysqli_stmt_execute($salesStmt);
+$salesResult = mysqli_stmt_get_result($salesStmt);
+
+if (!$salesResult) {
+    die('Gagal mengambil ringkasan penjualan: ' . mysqli_error($conn));
+}
+
+$salesSummary = mysqli_fetch_assoc($salesResult) ?: [];
+mysqli_stmt_close($salesStmt);
+
+$totalPenjualan = (float) ($salesSummary['total_penjualan'] ?? 0);
+$totalTransaksiPenjualan = (int) ($salesSummary['total_transaksi'] ?? 0);
+$penjualanHariIni = (float) ($salesSummary['penjualan_hari_ini'] ?? 0);
+$transaksiHariIni = (int) ($salesSummary['transaksi_hari_ini'] ?? 0);
+$penjualanMingguIni = (float) ($salesSummary['penjualan_minggu_ini'] ?? 0);
+$transaksiMingguIni = (int) ($salesSummary['transaksi_minggu_ini'] ?? 0);
+$penjualanBulanIni = (float) ($salesSummary['penjualan_bulan_ini'] ?? 0);
+$transaksiBulanIni = (int) ($salesSummary['transaksi_bulan_ini'] ?? 0);
+
+$monthNames = [
+    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+    5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+    9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
+];
+$preservedFilters = [];
+if ($filter !== '') $preservedFilters['status'] = $filter;
+if ($search !== '') $preservedFilters['cari'] = $search;
+
 
 ?>
 <!DOCTYPE html>
@@ -97,18 +233,18 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Riwayat Transaksi | SEMPAT Coffee</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/style.css">
 
     <style>
         :root {
-            --coffee: #4b3026;
-            --coffee-light: #684638;
-            --caramel: #b78662;
-            --cream: #f7f2eb;
-            --paper: #fffdf9;
-            --line: #eadfd3;
-            --muted: #927f70;
+            --coffee: #242124;
+            --coffee-light: #C52E50;
+            --caramel: #C52E50;
+            --cream: #F5F2EF;
+            --paper: #FFFCFA;
+            --line: #D9D5D2;
+            --muted: #82777C;
             --shadow: 0 8px 26px rgba(69, 45, 31, .07);
         }
 
@@ -118,9 +254,9 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
 
         body {
             margin: 0;
-            background: #f6f2ed;
-            color: #49352c;
-            font-family: 'DM Sans', Arial, sans-serif;
+            background: #F5F2EF;
+            color: #242124;
+            font-family: 'Open Sans', Arial, sans-serif;
             font-size: 14px;
         }
 
@@ -146,7 +282,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
         .sidebar h3 {
             margin: 0 0 6px;
             color: #fff8f0;
-            font-family: 'Playfair Display', serif;
+            font-family: 'Bebas Neue', sans-serif;
         }
 
         .admin-sidebar a,
@@ -178,6 +314,78 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             min-height: 100vh;
         }
 
+        .admin-sidebar {
+            position: sticky;
+            top: 0;
+            align-self: flex-start;
+            width: 258px;
+            flex: 0 0 258px;
+            min-height: 100vh;
+            padding: 30px 19px 24px;
+            background: #242124;
+            color: #FFFCFA;
+            border-right: 1px solid rgba(243,221,226,.10);
+            box-shadow: 8px 0 28px rgba(36,33,36,.10);
+        }
+        .admin-sidebar .sidebar-brand {
+            padding: 0 12px 25px;
+            margin-bottom: 25px;
+            border-bottom: 1px solid rgba(243,221,226,.16);
+        }
+        .admin-sidebar .sidebar-brand h2 {
+            margin: 0;
+            color: #FFFCFA;
+            font: 400 31px 'Bebas Neue', sans-serif;
+            letter-spacing: .08em;
+        }
+        .admin-sidebar .sidebar-brand h2 span { color: #F3DDE2; }
+        .admin-sidebar .sidebar-brand p {
+            margin: 7px 0 0;
+            color: #BDB4B7;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+        .admin-sidebar .sidebar-label {
+            padding: 0 12px;
+            margin: 13px 0 9px;
+            color: #A99EA2;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 1.8px;
+        }
+        .admin-sidebar a {
+            display: flex;
+            align-items: center;
+            min-height: 45px;
+            margin: 4px 0;
+            padding: 11px 14px;
+            border: 1px solid transparent;
+            border-radius: 13px;
+            color: #E8E1E3;
+            font: 700 12px 'Open Sans', sans-serif;
+            text-decoration: none;
+            transition: .2s ease;
+        }
+        .admin-sidebar a:hover,
+        .admin-sidebar a.active {
+            background: #C52E50;
+            border-color: rgba(255,252,250,.12);
+            color: #fff;
+            transform: translateX(2px);
+            box-shadow: 0 7px 18px rgba(197,46,80,.22);
+        }
+        .admin-sidebar a.logout {
+            margin-top: auto;
+            border-color: rgba(243,221,226,.15);
+            color: #F3DDE2;
+        }
+        .admin-sidebar a.logout:hover {
+            background: rgba(197,46,80,.16);
+            border-color: rgba(197,46,80,.5);
+            box-shadow: none;
+        }
+
         .admin-main {
             flex: 1;
             min-width: 0;
@@ -188,6 +396,37 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
 
         .page-heading {
             margin-bottom: 24px;
+        }
+
+        .back-dashboard-wrap {
+            margin-bottom: 20px;
+        }
+
+        .back-dashboard-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 41px;
+            padding: 0 17px;
+            border: 1px solid #C52E50;
+            border-radius: 999px;
+            background: #FFFCFA;
+            color: #C52E50;
+            font: 700 12px 'Open Sans', sans-serif;
+            text-decoration: none;
+            transition: background .2s ease, color .2s ease, transform .2s ease;
+        }
+
+        .back-dashboard-btn:hover {
+            background: #C52E50;
+            color: #FFFCFA;
+            transform: translateY(-1px);
+        }
+
+        .back-dashboard-btn:focus-visible {
+            outline: 3px solid rgba(197, 46, 80, .2);
+            outline-offset: 3px;
         }
 
         .eyebrow {
@@ -202,7 +441,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
         .page-heading h1 {
             margin: 0 0 7px;
             color: var(--coffee);
-            font-family: 'Playfair Display', Georgia, serif;
+            font-family: 'Bebas Neue', sans-serif;
             font-size: 34px;
         }
 
@@ -214,7 +453,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
 
         .history-summary {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 16px;
             margin-bottom: 22px;
         }
@@ -257,7 +496,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
 
         .summary-card strong {
             color: var(--coffee);
-            font-family: 'Playfair Display', serif;
+            font-family: 'Bebas Neue', sans-serif;
             font-size: 29px;
         }
 
@@ -281,7 +520,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             border-radius: 8px;
             outline: none;
             background: #fff;
-            color: #49352c;
+            color: #242124;
             font: inherit;
         }
 
@@ -308,7 +547,7 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             border: 0;
             border-radius: 8px;
             cursor: pointer;
-            font: 600 12px 'DM Sans', sans-serif;
+            font: 700 12px 'Open Sans', sans-serif;
             text-decoration: none;
             white-space: nowrap;
             transition: .2s ease;
@@ -397,6 +636,16 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             white-space: nowrap;
         }
 
+        .status-diproses {
+            background: #e8efe9;
+            color: #3e7152;
+        }
+
+        .status-siap_diambil {
+            background: #e8edf3;
+            color: #4f6e8c;
+        }
+
         .status-selesai {
             background: #e4f0e7;
             color: #34734b;
@@ -423,6 +672,17 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             .admin-layout {
                 display: block;
             }
+            .admin-sidebar {
+                position: relative;
+                width: 100%;
+                min-height: auto;
+                padding: 20px 16px;
+            }
+            .admin-sidebar .sidebar-brand {
+                padding-bottom: 15px;
+                margin-bottom: 14px;
+            }
+            .admin-sidebar a.logout { margin-top: 10px; }
 
             .admin-main {
                 padding: 22px 14px;
@@ -458,40 +718,261 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
                 grid-template-columns: 1fr;
             }
         }
-    </style>
+    
+
+/* SEMPAT COFFEE — CUTE MODERN CHERRY NOIR */
+body { background: #F5F2EF; color: #242124; font-family: 'Open Sans', sans-serif; }
+.page-heading h1, .summary-card strong { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: .035em; }
+.eyebrow { color: #C52E50; }
+.admin-sidebar, .cashier-sidebar, .sidebar { background: #242124; }
+.admin-sidebar a:hover, .cashier-sidebar a:hover, .sidebar a:hover,
+.admin-sidebar a.active, .cashier-sidebar a.active, .sidebar a.active { background: #C52E50; }
+.period-filter {
+    margin: 0 0 16px; padding: 17px 18px;
+    border: 1px solid #E8DDE0; border-radius: 18px;
+    background: #FFFCFA; box-shadow: 0 10px 28px rgba(65,24,37,.06);
+}
+.period-heading { display:flex; flex-direction:column; gap:4px; margin-bottom:12px; }
+.period-heading strong { color:#242124; font:400 24px 'Bebas Neue',sans-serif; letter-spacing:.035em; }
+.period-buttons { display:flex; flex-wrap:wrap; gap:9px; }
+.period-btn {
+    display:inline-flex; align-items:center; justify-content:center;
+    min-height:38px; padding:0 17px; border:1px solid #E6D7DC;
+    border-radius:999px; background:#FFFCFA; color:#66545A;
+    font:700 12px 'Open Sans',sans-serif; text-decoration:none; transition:.2s ease;
+}
+.period-btn:hover { border-color:#C52E50; color:#C52E50; transform:translateY(-1px); }
+.period-btn.active { border-color:#C52E50; background:#C52E50; color:#fff; }
+.period-picker {
+    display:flex; flex-wrap:wrap; align-items:end; gap:12px;
+    margin-top:14px; padding:14px; border-radius:14px; background:#FDF3F5;
+}
+.period-picker label { display:flex; flex-direction:column; gap:6px; color:#5F4D53; font:700 11px 'Open Sans',sans-serif; }
+.period-picker select { min-width:150px; }
+.btn-dark { background:#C52E50; color:#fff; }
+.btn-dark:hover { background:#9F2440; }
+.btn-outline { border-color:#D9D5D2; background:#FFFCFA; color:#51464A; }
+.form-control { border-radius:11px; font-family:'Open Sans',sans-serif; }
+.form-control:focus { border-color:#C52E50; box-shadow:0 0 0 3px rgba(197,46,80,.11); }
+.summary-card { border-radius:18px; }
+.summary-card:nth-child(2)::before { background:#7C9A83; }
+.summary-card:nth-child(3)::before { background:#C52E50; }
+thead th { background:#F3DDE2; color:#5B303D; }
+.status-selesai { background:#E7F1E9; color:#39734D; }
+.status-dibatalkan { background:#FBE8EC; color:#A52D4B; }
+@media (max-width:700px) {
+    .period-filter { padding:14px; }
+    .period-btn { flex:1 1 calc(50% - 9px); }
+    .period-picker { align-items:stretch; }
+    .period-picker label, .period-picker select, .period-picker button { width:100%; }
+}
+
+
+        @media (max-width: 640px) {
+            .history-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        /* Dua baris ringkasan: penjualan di atas, status transaksi di bawah */
+        .sales-summary { margin-bottom: 14px; }
+        .status-summary { margin-bottom: 22px; }
+        .summary-card {
+            min-width: 0;
+            min-height: 112px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 17px 20px 16px 22px;
+            border-color: #E8DDE0;
+            border-radius: 17px;
+            background: #FFFCFA;
+        }
+        .summary-card span {
+            margin-bottom: 5px;
+            color: #82777C;
+            font-size: 11px;
+        }
+        .summary-card strong {
+            display: block;
+            overflow-wrap: anywhere;
+            color: #242124;
+            font-size: clamp(22px, 2vw, 29px);
+            line-height: 1.12;
+        }
+        .summary-card small {
+            display: block;
+            margin-top: 5px;
+            color: #82777C;
+            font-size: 10px;
+        }
+        .sales-card::before { background: #C52E50; }
+        .status-summary .summary-card:nth-child(1)::before { background: #242124; }
+        .status-summary .summary-card:nth-child(2)::before { background: #D6A34A; }
+        .status-summary .summary-card:nth-child(3)::before { background: #7896B8; }
+        .status-summary .summary-card:nth-child(4)::before { background: #7C9A83; }
+
+        @media (max-width: 1000px) {
+            .summary-card { padding: 15px 15px 14px 18px; }
+        }
+        @media (max-width: 640px) {
+            .history-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .summary-card { min-height: 102px; padding: 13px 12px 12px 16px; }
+            .summary-card strong { font-size: 23px; }
+        }
+        @media (max-width: 380px) {
+            .history-summary { grid-template-columns: 1fr; }
+        }
+        </style>
 </head>
 <body>
 
 
 <div class="admin-layout">
 
+    <aside class="admin-sidebar">
+        <div class="sidebar-brand">
+            <h2>SEMPAT<span>.</span></h2>
+            <p>ADMINISTRATION PANEL</p>
+        </div>
+
+        <div class="sidebar-label">MENU UTAMA</div>
+        <a href="../admin_dashboard.php">◈ &nbsp; Dashboard</a>
+        <a href="../menu/kelola_menu.php">☕ &nbsp; Kelola Menu</a>
+        <a href="../staff/kelola_staff.php">▦ &nbsp; Kelola Staff</a>
+
+        <div class="sidebar-label">LAPORAN</div>
+        <a href="riwayat_penjualan.php" class="active">◷ &nbsp; Riwayat Penjualan</a>
+        <a href="../../auth/logout.php" class="logout">↪ &nbsp; Logout</a>
+    </aside>
 
     <main class="admin-main">
+
+        <div class="back-dashboard-wrap">
+            <a class="back-dashboard-btn" href="../admin_dashboard.php">
+                <span aria-hidden="true">&larr;</span>
+                Kembali ke Dashboard
+            </a>
+        </div>
 
         <div class="page-heading">
             <span class="eyebrow">ARSIP TRANSAKSI</span>
             <h1>Riwayat Transaksi</h1>
-            <p>Daftar transaksi yang sudah selesai atau dibatalkan.</p>
+            <p>Pantau seluruh transaksi berdasarkan status pesanan.</p>
         </div>
 
-        <section class="history-summary">
-            <div class="summary-card">
-                <span>Total Riwayat</span>
-                <strong><?= $totalRiwayat; ?></strong>
+        <section class="history-summary sales-summary" aria-label="Ringkasan penjualan">
+            <div class="summary-card sales-card">
+                <span>Total Penjualan</span>
+                <strong><?= rupiah($totalPenjualan); ?></strong>
+                <small><?= number_format($totalTransaksiPenjualan, 0, ',', '.'); ?> transaksi</small>
             </div>
 
-            <div class="summary-card">
-                <span>Pesanan Selesai</span>
-                <strong><?= $totalSelesai; ?></strong>
+            <div class="summary-card sales-card">
+                <span>Penjualan Hari Ini</span>
+                <strong><?= rupiah($penjualanHariIni); ?></strong>
+                <small><?= number_format($transaksiHariIni, 0, ',', '.'); ?> transaksi</small>
             </div>
 
-            <div class="summary-card">
-                <span>Pesanan Dibatalkan</span>
-                <strong><?= $totalDibatalkan; ?></strong>
+            <div class="summary-card sales-card">
+                <span>Penjualan Minggu Ini</span>
+                <strong><?= rupiah($penjualanMingguIni); ?></strong>
+                <small><?= number_format($transaksiMingguIni, 0, ',', '.'); ?> transaksi</small>
+            </div>
+
+            <div class="summary-card sales-card">
+                <span>Penjualan Bulan Ini</span>
+                <strong><?= rupiah($penjualanBulanIni); ?></strong>
+                <small><?= number_format($transaksiBulanIni, 0, ',', '.'); ?> transaksi</small>
             </div>
         </section>
 
+        <section class="history-summary status-summary" aria-label="Ringkasan status transaksi">
+            <div class="summary-card">
+                <span>Total Transaksi</span>
+                <strong><?= number_format($totalRiwayat, 0, ',', '.'); ?></strong>
+                <small>seluruh transaksi</small>
+            </div>
+
+            <div class="summary-card">
+                <span>Diproses</span>
+                <strong><?= number_format($totalDiproses, 0, ',', '.'); ?></strong>
+                <small>transaksi</small>
+            </div>
+
+            <div class="summary-card">
+                <span>Siap Diambil</span>
+                <strong><?= number_format($totalSiapDiambil, 0, ',', '.'); ?></strong>
+                <small>transaksi</small>
+            </div>
+
+            <div class="summary-card">
+                <span>Selesai</span>
+                <strong><?= number_format($totalSelesai, 0, ',', '.'); ?></strong>
+                <small>transaksi</small>
+            </div>
+        </section>
+
+        <section class="period-filter" aria-label="Filter periode transaksi">
+            <div class="period-heading">
+                <span class="eyebrow">FILTER WAKTU</span>
+                <strong>Pilih Periode Transaksi</strong>
+            </div>
+            <div class="period-buttons">
+                <a class="period-btn period-reset <?= $periode === '' ? 'active' : ''; ?>" href="?<?= e(http_build_query($preservedFilters)); ?>">Semua Waktu</a>
+                <?php
+                $periodOptions = ['hari_ini' => 'Hari Ini', 'minggu_ini' => 'Minggu Ini', 'bulan' => 'Bulan', 'tahun' => 'Tahun'];
+                foreach ($periodOptions as $periodKey => $periodLabel):
+                    $periodUrl = array_merge($preservedFilters, ['periode' => $periodKey]);
+                    if ($periodKey === 'bulan') {
+                        $periodUrl['bulan'] = $bulan;
+                        $periodUrl['tahun'] = $tahun;
+                    } elseif ($periodKey === 'tahun') {
+                        $periodUrl['tahun'] = $tahun;
+                    }
+                ?>
+                    <a class="period-btn <?= $periode === $periodKey ? 'active' : ''; ?>" href="?<?= e(http_build_query($periodUrl)); ?>"><?= e($periodLabel); ?></a>
+                <?php endforeach; ?>
+            </div>
+            <?php if ($periode === 'bulan'): ?>
+                <form method="GET" class="period-picker">
+                    <input type="hidden" name="periode" value="bulan">
+                    <?php if ($filter !== ''): ?><input type="hidden" name="status" value="<?= e($filter); ?>"><?php endif; ?>
+                    <?php if ($search !== ''): ?><input type="hidden" name="cari" value="<?= e($search); ?>"><?php endif; ?>
+                    <label>Bulan
+                        <select class="form-control" name="bulan">
+                            <?php foreach ($monthNames as $monthNumber => $monthName): ?>
+                                <option value="<?= $monthNumber; ?>" <?= $bulan === $monthNumber ? 'selected' : ''; ?>><?= e($monthName); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Tahun
+                        <select class="form-control" name="tahun">
+                            <?php for ($yearOption = $tahunSekarang; $yearOption >= 2018; $yearOption--): ?>
+                                <option value="<?= $yearOption; ?>" <?= $tahun === $yearOption ? 'selected' : ''; ?>><?= $yearOption; ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </label>
+                    <button class="btn btn-dark" type="submit">Tampilkan Transaksi</button>
+                </form>
+            <?php elseif ($periode === 'tahun'): ?>
+                <form method="GET" class="period-picker">
+                    <input type="hidden" name="periode" value="tahun">
+                    <?php if ($filter !== ''): ?><input type="hidden" name="status" value="<?= e($filter); ?>"><?php endif; ?>
+                    <?php if ($search !== ''): ?><input type="hidden" name="cari" value="<?= e($search); ?>"><?php endif; ?>
+                    <label>Pilih Tahun
+                        <select class="form-control" name="tahun">
+                            <?php for ($yearOption = $tahunSekarang; $yearOption >= 2018; $yearOption--): ?>
+                                <option value="<?= $yearOption; ?>" <?= $tahun === $yearOption ? 'selected' : ''; ?>><?= $yearOption; ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </label>
+                    <button class="btn btn-dark" type="submit">Tampilkan Transaksi</button>
+                </form>
+            <?php endif; ?>
+        </section>
+
         <form method="GET" class="queue-filter">
+            <?php if ($periode !== ''): ?><input type="hidden" name="periode" value="<?= e($periode); ?>"><?php endif; ?>
+            <?php if ($periode === 'bulan'): ?><input type="hidden" name="bulan" value="<?= $bulan; ?>"><input type="hidden" name="tahun" value="<?= $tahun; ?>"><?php elseif ($periode === 'tahun'): ?><input type="hidden" name="tahun" value="<?= $tahun; ?>"><?php endif; ?>
             <input
                 class="form-control"
                 type="search"
@@ -501,17 +982,20 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
             >
 
             <select class="form-control" name="status">
-                <option value="">Semua Riwayat</option>
+                <option value="">Semua Status</option>
+                <option value="diproses" <?= $filter === 'diproses' ? 'selected' : ''; ?>>
+                    Diproses
+                </option>
+                <option value="siap_diambil" <?= $filter === 'siap_diambil' ? 'selected' : ''; ?>>
+                    Siap Diambil
+                </option>
                 <option value="selesai" <?= $filter === 'selesai' ? 'selected' : ''; ?>>
                     Selesai
-                </option>
-                <option value="dibatalkan" <?= $filter === 'dibatalkan' ? 'selected' : ''; ?>>
-                    Dibatalkan
                 </option>
             </select>
 
             <button class="btn btn-dark" type="submit">Cari</button>
-            <a class="btn btn-outline" href="riwayat_transaksi.php">Reset</a>
+            <a class="btn btn-outline" href="riwayat_penjualan.php">Reset</a>
         </form>
 
         <div class="table-wrap">
@@ -567,13 +1051,6 @@ $totalDibatalkan = (int) ($historyCounts['total_dibatalkan'] ?? 0);
                                     <?php endif; ?>
                                     <br>
                                     <small><?= e($order['status_bayar'] ?? '-'); ?></small>
-
-                                    <?php if (($order['metode'] ?? '') === 'tunai'): ?>
-                                        <br>
-                                        <small>Uang: <?= rupiah($order['uang_diterima'] ?? 0); ?></small>
-                                        <br>
-                                        <small>Kembali: <?= rupiah($order['kembalian'] ?? 0); ?></small>
-                                    <?php endif; ?>
                                 </td>
 
                                 <td>

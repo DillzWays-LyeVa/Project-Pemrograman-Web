@@ -4,12 +4,12 @@ require '../../config/cek_akses.php';
 
 wajibLogin(['admin']);
 
-$stmtKategori = mysqli_prepare($conn, "SELECT nama_kategori FROM kategori_menu WHERE aktif = 1 ORDER BY nama_kategori");
+$stmtKategori = mysqli_prepare($conn, "SELECT kategori FROM menu WHERE aktif = 1 ORDER BY kategori");
 mysqli_stmt_execute($stmtKategori);
 $resultKategori = mysqli_stmt_get_result($stmtKategori);
 $daftarKategori = [];
 while ($kategoriRow = mysqli_fetch_assoc($resultKategori)) {
-    $daftarKategori[] = $kategoriRow['nama_kategori'];
+    $daftarKategori[] = $kategoriRow['kategori'];
 }
 mysqli_stmt_close($stmtKategori);
 
@@ -19,147 +19,94 @@ mysqli_stmt_close($stmtKategori);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <title>Tambah Menu | SEMPAT Coffee</title>
 
+    
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            padding: 35px 15px;
-            background: #f5eee3;
-            color: #38251c;
-            font-family: 'DM Sans', sans-serif;
-        }
-
-        .container {
-            max-width: 700px;
-            margin: auto;
-        }
-
-        .form-card {
-            padding: 35px;
-            background: #fffdf9;
-            border: 1px solid #e8dbcb;
-            border-radius: 15px;
-            box-shadow: 0 5px 20px rgba(56,37,28,.05);
-        }
-
-        .form-title {
-            margin: 0 0 8px;
-            font-family: 'Playfair Display', serif;
-            font-size: 28px;
-        }
-
-        .form-description {
-            margin: 0 0 28px;
-            color: #89796d;
-        }
-
-        .form-group {
-            margin-bottom: 19px;
-        }
-
-        label {
-            display: block;
-            margin-bottom: 8px;
-            font-weight: 600;
-        }
-
-        .form-control {
-            display: block;
-            width: 100%;
-            padding: 12px 13px;
-            border: 1px solid #e8dbcb;
-            border-radius: 8px;
-            background: white;
-            color: #38251c;
-            font-family: inherit;
-            font-size: 14px;
-            outline: none;
-        }
-
-        .form-control:focus {
-            border-color: #b98555;
-            box-shadow: 0 0 0 3px rgba(185,133,85,.12);
-        }
-
-        textarea.form-control {
-            min-height: 110px;
-            resize: vertical;
-        }
-
-        input[type="file"].form-control {
-            padding: 9px;
-        }
-
-        .form-footer {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            margin-top: 25px;
-        }
-
-        .btn-submit {
-            padding: 13px 22px;
-            border: none;
-            border-radius: 8px;
-            background: #38251c;
-            color: white;
-            font-family: inherit;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .btn-submit:hover {
-            background: #b98555;
-        }
-
-        .btn-back {
-            color: #654735;
-            text-decoration: none;
-            font-weight: 600;
-        }
-
-        @media (max-width: 600px) {
-            .form-card {
-                padding: 22px;
-            }
-
-            .form-title {
-                font-size: 24px;
-            }
-        }
-        select {
-            width: 100%;
-            padding: 12px 14px;
-            border: 1px solid #d8c7b5;
-            border-radius: 8px;
-            background-color: #fff;
-            color: #3e2b20;
-            font-family: 'DM Sans', sans-serif;
-            font-size: 14px;
-            outline: none;
-            cursor: pointer;
-        }
-
-        select:focus {
-            border-color: #a87950;
-        }
+    :root {
+        --cherry: #C52E50; --cherry-dark: #A92342; --charcoal: #242124;
+        --ivory: #F5F2EF; --white: #FFFCFA; --blush: #F3DDE2;
+        --muted: #81777A; --line: #E9E1E2;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; padding: 34px 16px; min-height: 100vh;
+        background: var(--ivory); color: var(--charcoal);
+        font-family: 'Open Sans', sans-serif;
+    }
+    .container { max-width: 760px; margin: 0 auto; }
+    .back-link {
+        display: inline-flex; align-items: center; gap: 9px;
+        margin: 0 0 20px; padding: 10px 15px;
+        border: 1px solid var(--line); border-radius: 999px;
+        background: var(--white); color: var(--charcoal);
+        text-decoration: none; font-size: 13px; font-weight: 700;
+        transition: .2s ease;
+    }
+    .back-link:hover { color: var(--cherry); border-color: var(--cherry); transform: translateX(-2px); }
+    .form-card {
+        padding: clamp(23px, 5vw, 40px); background: var(--white);
+        border: 1px solid var(--line); border-radius: 20px;
+        box-shadow: 0 12px 35px rgba(36,33,36,.07);
+    }
+    .eyebrow {
+        margin: 0 0 8px; color: var(--cherry); font-size: 10px;
+        font-weight: 800; letter-spacing: 2px; text-transform: uppercase;
+    }
+    .form-title {
+        margin: 0 0 8px; font-family: 'Bebas Neue', sans-serif !important;
+        font-size: 42px;
+        font-weight: 400; line-height: 1; letter-spacing: .6px;
+        color: var(--charcoal);
+    }
+    .form-description { margin: 0 0 30px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .form-group { margin-bottom: 19px; }
+    label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 800; color: #393337; }
+    .form-control, select {
+        display: block; width: 100%; padding: 13px 14px;
+        border: 1px solid var(--line); border-radius: 11px;
+        background: #fff; color: var(--charcoal);
+        font: 13px 'Open Sans', sans-serif; outline: none; transition: .2s ease;
+    }
+    .form-control:focus, select:focus { border-color: var(--cherry); box-shadow: 0 0 0 3px rgba(197,46,80,.10); }
+    textarea.form-control { min-height: 115px; resize: vertical; }
+    input[type="file"].form-control { padding: 9px; }
+    .id-display { background: #F8F3F4; color: var(--cherry-dark); font-weight: 800; }
+    .current-photo {
+        display: block; width: 135px; height: 135px; object-fit: cover;
+        border-radius: 14px; border: 1px solid var(--line); margin-top: 10px;
+    }
+    .form-footer { display: flex; align-items: center; gap: 10px; margin-top: 28px; flex-wrap: wrap; }
+    .btn-submit {
+        padding: 13px 21px; border: 0; border-radius: 11px;
+        background: var(--cherry); color: #fff; font: 800 12px 'Open Sans', sans-serif;
+        cursor: pointer; transition: .2s ease;
+    }
+    .btn-submit:hover { background: var(--cherry-dark); transform: translateY(-1px); }
+    .btn-back {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 12px 18px; border: 1px solid var(--line); border-radius: 11px;
+        background: #fff; color: var(--charcoal); text-decoration: none;
+        font-size: 12px; font-weight: 800;
+    }
+    .btn-back:hover { border-color: var(--cherry); color: var(--cherry); }
+    @media (max-width: 600px) { body { padding: 20px 13px; } .form-title { font-size: 36px; } }
     </style>
+
 </head>
 
 <body>
 
 <div class="container">
 
+    <a href="kelola_menu.php" class="back-link">← Kembali ke Kelola Menu</a>
+
     <div class="form-card">
 
+        <p class="eyebrow">SEMPAT COFFEE · MENU</p>
         <h1 class="form-title">Tambah Menu Baru</h1>
 
         <p class="form-description">
@@ -260,7 +207,7 @@ mysqli_stmt_close($stmtKategori);
                 </button>
 
                 <a href="kelola_menu.php" class="btn-back">
-                    Batal
+                    ← Kembali
                 </a>
             </div>
 

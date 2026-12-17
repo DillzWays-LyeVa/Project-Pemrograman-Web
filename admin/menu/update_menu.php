@@ -20,7 +20,7 @@ $harga     = filter_var($_POST['harga'] ?? null, FILTER_VALIDATE_INT);
 $stok      = filter_var($_POST['stok'] ?? null, FILTER_VALIDATE_INT);
 $status    = $_POST['status'] ?? '';
 
-$cekKategori = mysqli_prepare($conn, "SELECT 1 FROM kategori_menu WHERE nama_kategori = ? AND aktif = 1 LIMIT 1");
+$cekKategori = mysqli_prepare($conn, "SELECT 1 FROM menu WHERE kategori = ? AND aktif = 1 LIMIT 1");
 mysqli_stmt_bind_param($cekKategori, "s", $kategori);
 mysqli_stmt_execute($cekKategori);
 $kategoriValid = mysqli_stmt_get_result($cekKategori);
@@ -118,28 +118,12 @@ if (
     }
 }
 
-$kunci = null;
-
 try {
-
-    // Jika kategori berubah, kunci kategori tujuan.
-    if ($kategoriLama !== $kategori) {
-        $kunci = kunciIdMenu($conn, $kategori);
-    }
-
     mysqli_begin_transaction($conn);
 
-    // ID lama dipertahankan jika kategori tidak berubah.
-    $idBaru = $id_menu;
-
-    // Jika kategori berubah, buat ID baru.
-    if ($kategoriLama !== $kategori) {
-        $idBaru = buatIdMenu($conn, $kunci['prefix']);
-    }
-
-    // Memperbarui data menu.
+    // ID menu selalu dipertahankan agar relasi detail_pesanan tidak terputus.
+    // Perubahan kategori hanya memperbarui kolom kategori.
     $sql = "UPDATE menu SET
-            id_menu = ?,
             nama_menu = ?,
             kategori = ?,
             deskripsi = ?,
@@ -157,8 +141,7 @@ try {
 
     mysqli_stmt_bind_param(
         $stmt,
-        "ssssissis",
-        $idBaru,
+        "sssissis",
         $nama_menu,
         $kategori,
         $deskripsi,
@@ -176,25 +159,13 @@ try {
     }
 
     mysqli_stmt_close($stmt);
-
     mysqli_commit($conn);
-
-    // Melepaskan kunci jika kategori berubah.
-    if ($kunci !== null) {
-        lepaskanKunciIdMenu($conn, $kunci['nama_kunci']);
-        $kunci = null;
-    }
 
     header("Location: kelola_menu.php");
     exit;
 
 } catch (Throwable $e) {
-
     mysqli_rollback($conn);
-
-    if ($kunci !== null) {
-        lepaskanKunciIdMenu($conn, $kunci['nama_kunci']);
-    }
 
     // Menghapus foto baru jika proses update gagal.
     if ($fotoBaru !== null && file_exists($fotoBaru)) {

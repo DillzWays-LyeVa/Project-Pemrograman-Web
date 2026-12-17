@@ -115,12 +115,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ice = $_POST['level_es'] ?? '';
         $note = trim($_POST['catatan'] ?? '');
 
+        // Kategori makanan tidak memakai varian minuman.
+        // Semua keputusan dilakukan di PHP tanpa JavaScript.
+        $categoryStmt = mysqli_prepare(
+            $conn,
+            "SELECT kategori FROM menu WHERE id_menu = ? LIMIT 1"
+        );
+        mysqli_stmt_bind_param($categoryStmt, 's', $id);
+        mysqli_stmt_execute($categoryStmt);
+        $categoryRow = mysqli_fetch_assoc(mysqli_stmt_get_result($categoryStmt));
+        mysqli_stmt_close($categoryStmt);
+
+        $categoryName = strtolower(trim((string)($categoryRow['kategori'] ?? '')));
+        $isFoodCategory = in_array($categoryName, ['food', 'snack', 'dessert'], true);
+
+        if ($isFoodCategory) {
+            // Kolom ENUM tetap memakai nilai default yang valid.
+            $size = 'regular';
+            $sugar = 'normal';
+            $ice = 'normal';
+        }
+
         if (
             $id === '' ||
+            !$categoryRow ||
             $qty < 1 ||
-            !in_array($size, ['regular', 'large'], true) ||
-            !in_array($sugar, ['normal', 'less_sugar', 'no_sugar'], true) ||
-            !in_array($ice, ['normal', 'less_ice', 'no_ice', 'hot'], true) ||
+            ($isFoodCategory === false && !in_array($size, ['regular', 'large'], true)) ||
+            ($isFoodCategory === false && !in_array($sugar, ['normal', 'less_sugar', 'no_sugar'], true)) ||
+            ($isFoodCategory === false && !in_array($ice, ['normal', 'less_ice', 'no_ice', 'hot'], true)) ||
             strlen($note) > 255
         ) {
             $error = 'Data menu atau pilihan varian tidak valid.';
@@ -162,6 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($_SESSION['poin_checkout_applied']);
                 $_SESSION[$cartKey][] = [
                     'id_menu' => $id,
+                    'kategori' => $categoryRow['kategori'],
                     'jumlah' => $qty,
                     'ukuran' => $size,
                     'level_gula' => $sugar,
@@ -1667,99 +1690,162 @@ $nilaiInputPoin = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0
         .popup-order-id { display: block; margin: 16px 0 22px; color: #65452f; font-weight: 700; font-size: 13px; }
         .popup-button { display: inline-flex; justify-content: center; min-width: 130px; padding: 12px 22px; border-radius: 9px; background: #65452f; color: white; text-decoration: none; font-weight: 700; }
         .popup-button:hover { background: #a87950; }
+    
 
-        /* FIX LAYOUT: batasi setiap kolom agar panel tidak saling menimpa. */
-        .transaction-container {
-            display: grid !important;
-            width: 100%;
-            max-width: 100%;
-            grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.9fr) !important;
-            align-items: start;
-            gap: 22px;
-            box-sizing: border-box;
-        }
+/* SEMPAT COFFEE — CUTE MODERN CHERRY NOIR (shared design system) */
+:root{--sc-ink:#242124;--sc-cherry:#C52E50;--sc-cherry-dark:#9F2440;--sc-ivory:#F5F2EF;--sc-blush:#F3DDE2;--sc-white:#FFFCFA;--sc-stone:#D9D5D2;--sc-muted:#82777C;--sc-shadow:0 12px 32px rgba(65,24,37,.09);--sc-radius:22px}
+*{box-sizing:border-box}
+body{font-family:'Open Sans',sans-serif!important;background:var(--sc-ivory)!important;color:var(--sc-ink)!important}
+h1,h2,h3,h4,.page-heading h1,.cashier-section-heading h2{font-family:'Bebas Neue',sans-serif!important;letter-spacing:.035em;color:var(--sc-ink)!important}
+.admin-layout{display:block!important;min-height:100vh!important;background:var(--sc-ivory)!important}
+.admin-main{width:min(1280px,calc(100% - 56px))!important;max-width:1280px!important;margin:0 auto!important;padding:36px 0 70px!important;background:transparent!important}
+.page-heading{margin:0 0 25px!important;padding:26px 30px!important;border-radius:24px!important;background:linear-gradient(115deg,var(--sc-white),#F9E8EC)!important;border:1px solid #F0E0E4!important;box-shadow:var(--sc-shadow)!important}
+.page-heading .eyebrow,.eyebrow{color:var(--sc-cherry)!important;letter-spacing:.15em;font-weight:800}
+.page-heading h1{font-size:clamp(38px,5vw,58px)!important;line-height:1!important;margin:8px 0!important}
+.page-heading p{color:var(--sc-muted)!important;font-size:14px!important}
+.transaction-container{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(340px,.85fr)!important;gap:22px!important;align-items:start!important}
+.panel,.cashier-product-panel,.cashier-detail-card{background:var(--sc-white)!important;border:1px solid #EDE0E3!important;border-radius:var(--sc-radius)!important;box-shadow:var(--sc-shadow)!important;padding:22px!important}
+.cashier-section-heading h2{font-size:34px!important;margin:4px 0!important}
+.muted{color:var(--sc-muted)!important}
+.cashier-category-list{display:flex!important;flex-wrap:wrap!important;gap:9px!important;margin:18px 0!important}
+.cashier-category-btn{border:1px solid #E7D7DC!important;border-radius:999px!important;background:#fff!important;color:#6F5960!important;padding:9px 16px!important;font:700 12px 'Open Sans',sans-serif!important}
+.cashier-category-btn.active,.cashier-category-btn[aria-pressed="true"]{background:var(--sc-cherry)!important;color:#fff!important;border-color:var(--sc-cherry)!important}
+.cashier-search-form{display:flex!important;gap:9px!important;flex-wrap:wrap}
+input,select,textarea,.form-control{font-family:'Open Sans',sans-serif!important;border:1px solid var(--sc-stone)!important;border-radius:12px!important;background:#fff!important;color:var(--sc-ink)!important;box-shadow:none!important}
+input:focus,select:focus,textarea:focus,.form-control:focus{border-color:var(--sc-cherry)!important;box-shadow:0 0 0 4px rgba(197,46,80,.10)!important}
+.btn,.btn-primary,.btn-dark,.btn-block,.popup-button{border-radius:999px!important;font-family:'Open Sans',sans-serif!important;font-weight:800!important}
+.btn-primary,.btn-dark,.btn-block,.popup-button{background:var(--sc-cherry)!important;border-color:var(--sc-cherry)!important;color:#fff!important}
+.btn-primary:hover,.btn-dark:hover,.btn-block:hover,.popup-button:hover{background:var(--sc-cherry-dark)!important;border-color:var(--sc-cherry-dark)!important}
+.cashier-product-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:13px!important;overflow:visible!important;padding:4px 0 12px!important}
+.cashier-product-card{display:flex!important;flex-direction:column!important;width:auto!important;min-width:0!important;flex:initial!important;overflow:hidden!important;border:1px solid #EDE0E3!important;border-radius:18px!important;background:#fff!important;box-shadow:0 6px 18px rgba(65,24,37,.06)!important;transition:.2s!important}
+.cashier-product-card:hover{transform:translateY(-4px);box-shadow:var(--sc-shadow)!important;border-color:#E5B7C3!important}
+.cashier-product-image,.cashier-no-image{width:100%!important;height:130px!important;object-fit:cover!important;background:var(--sc-blush)!important}
+.cashier-product-name{font-family:'Bebas Neue',sans-serif!important;font-size:21px!important;color:var(--sc-ink)!important}
+.cashier-result-label{color:var(--sc-cherry)!important;font-weight:800!important}
+.cashier-detail-card{margin-top:18px!important}
+.cashier-detail-header h3{font-size:27px!important}
+.cashier-option-list{display:flex!important;flex-wrap:wrap!important;gap:9px!important}
+.cashier-qty-btn{background:var(--sc-blush)!important;color:var(--sc-cherry)!important;border:0!important;border-radius:10px!important}
+.cashier-cart-empty{background:#FFF7F8!important;border:1px dashed #DDBAC4!important;border-radius:16px!important;color:var(--sc-muted)!important;padding:28px!important}
+.notice{border-radius:14px!important;background:#FFF5F6!important;border-color:#F0D5DC!important}
+.alert-error{background:#FFF0F2!important;color:#9F2440!important;border:1px solid #F0C8D2!important;border-radius:14px!important}
+.popup-overlay{background:rgba(36,33,36,.65)!important;backdrop-filter:blur(5px)}
+.popup-card{background:var(--sc-white)!important;border:1px solid #F0E0E4!important;border-radius:25px!important;box-shadow:var(--sc-shadow)!important}
+.popup-icon{background:var(--sc-blush)!important;color:var(--sc-cherry)!important;border-radius:50%!important}
+@media(max-width:900px){.transaction-container{grid-template-columns:1fr!important}.cashier-product-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:600px){.admin-main{width:calc(100% - 28px)!important;padding:20px 0 45px!important}.page-heading{padding:22px!important}.transaction-container{gap:15px!important}.panel,.cashier-product-panel,.cashier-detail-card{padding:16px!important}.cashier-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.cashier-product-image,.cashier-no-image{height:110px!important}}
 
-        .transaction-container > div {
-            width: 100%;
-            min-width: 0 !important;
-            max-width: 100%;
-            box-sizing: border-box;
-        }
+</style>
 
-        .transaction-container .panel {
-            width: 100%;
-            min-width: 0;
-            max-width: 100%;
-            box-sizing: border-box;
-        }
 
-        .cashier-product-panel {
-            min-width: 0;
-            overflow: hidden;
-        }
+<style id="sempat-font-consistency">
 
-        /* Carousel tetap satu baris dan hanya bisa digeser di dalam panel menu. */
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap');
+/* FINAL TYPOGRAPHY LOCK — SEMPAT COFFEE */
+html, body, body *:not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.brand):not(.logo):not(.section-title):not(.page-heading h1):not(.cashier-section-heading h2):not(.cashier-product-name):not(.menu-title):not(.order-id):not(.stat-value) {
+  font-family:'Open Sans',sans-serif!important;
+}
+h1,h2,h3,h4,h5,h6,
+.brand,.logo,.section-title,.page-heading h1,
+.cashier-section-heading h2,.cashier-product-name,
+.menu-title,.order-id,.stat-value {
+  font-family:'Bebas Neue',sans-serif!important;
+  font-weight:400!important;
+  letter-spacing:.035em!important;
+}
+button,input,select,textarea,option,
+.btn,.btn-primary,.btn-dark,.btn-block,
+.popup-button,.logout,.order-button {
+  font-family:'Open Sans',sans-serif!important;
+}
+
+</style>
+
+<style id="customer-menu-scroll-and-back">
+    .back-button-wrap {
+        margin: 0 0 16px;
+    }
+
+    .back-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px 17px;
+        border: 1px solid #E7D7DC;
+        border-radius: 999px;
+        background: #FFFCFA;
+        color: #6F5960;
+        font: 700 13px 'Open Sans', sans-serif;
+        text-decoration: none;
+        transition: .2s ease;
+    }
+
+    .back-button:hover {
+        background: #C52E50;
+        border-color: #C52E50;
+        color: #fff;
+        transform: translateX(-2px);
+    }
+
+    .cashier-product-grid {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-auto-rows: 190px;
+        gap: 13px !important;
+        max-height: 393px;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        padding: 4px 8px 12px 2px !important;
+        scroll-behavior: smooth;
+        scrollbar-width: thin;
+        scrollbar-color: #C52E50 #F3DDE2;
+    }
+
+    .cashier-product-grid .cashier-product-card {
+        width: auto !important;
+        min-width: 0 !important;
+        height: 190px;
+    }
+
+    .cashier-product-grid .cashier-product-image,
+    .cashier-product-grid .cashier-no-image {
+        height: 130px !important;
+        min-height: 130px;
+    }
+
+    .cashier-product-grid .cashier-product-name {
+        min-height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 8px 10px;
+    }
+
+    @media (max-width: 600px) {
         .cashier-product-grid {
-            display: flex !important;
-            flex-wrap: nowrap !important;
-            width: 100%;
-            max-width: 100%;
-            min-width: 0;
-            overflow-x: auto;
-            overflow-y: hidden;
-            overscroll-behavior-x: contain;
-            -webkit-overflow-scrolling: touch;
-            box-sizing: border-box;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            grid-auto-rows: 170px;
+            max-height: 353px;
+            gap: 10px !important;
         }
 
         .cashier-product-grid .cashier-product-card {
-            flex: 0 0 135px;
-            min-width: 0;
-            box-sizing: border-box;
+            height: 170px;
         }
 
-        /* Foto produk tampil utuh, tidak terpotong. */
-        .cashier-product-image {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 115px;
-            padding: 7px;
-            box-sizing: border-box;
-            background: #f7f1e8;
+        .cashier-product-grid .cashier-product-image,
+        .cashier-product-grid .cashier-no-image {
+            height: 110px !important;
+            min-height: 110px;
         }
 
-        .cashier-product-image img {
-            display: block;
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-            object-position: center;
+        .cashier-product-grid .cashier-product-name {
+            min-height: 58px;
+            font-size: 18px !important;
         }
-
-        .cashier-product-name {
-            min-height: 50px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            overflow-wrap: anywhere;
-        }
-
-        @media (max-width: 1100px) {
-            .transaction-container {
-                grid-template-columns: minmax(0, 1fr) !important;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .cashier-product-grid .cashier-product-card {
-                flex-basis: 125px;
-                width: 125px;
-            }
-        }
-
-    </style>
+    }
+</style>
 
 </head>
 
@@ -1781,6 +1867,16 @@ $nilaiInputPoin = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0
 <div class="admin-layout">
 
     <main class="admin-main">
+
+        <div class="back-button-wrap">
+            <a
+                class="back-button"
+                href="../view/menu.php"
+            >
+                <span aria-hidden="true">&larr;</span>
+                Kembali
+            </a>
+        </div>
 
         <div class="page-heading">
 
@@ -2056,6 +2152,13 @@ $nilaiInputPoin = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0
                                 >
 
 
+                                <?php
+                                $detailCategory = strtolower(trim((string)($selectedMenu['kategori'] ?? '')));
+                                $isFoodCategory = in_array($detailCategory, ['food', 'snack', 'dessert'], true);
+                                ?>
+
+                                <?php if (!$isFoodCategory): ?>
+
                                 <div class="form-group">
 
                                     <label>Ukuran</label>
@@ -2173,6 +2276,9 @@ $nilaiInputPoin = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0
                                 </div>
 
 
+                                <?php endif; ?>
+
+
                                 <div class="form-group">
 
                                     <label>Jumlah Pesanan</label>
@@ -2272,9 +2378,15 @@ $nilaiInputPoin = $isMember ? (int)($_SESSION['poin_checkout_applied'] ?? 0) : 0
                                         </h3>
 
                                         <p class="muted">
-                                            <?= ucfirst(e($row['item']['ukuran'])); ?>
-                                            · <?= e($row['item']['level_gula']); ?>
-                                            · <?= e($row['item']['level_es']); ?>
+                                            <?php
+                                            $cartCategory = strtolower(trim((string)($row['item']['kategori'] ?? '')));
+                                            $cartIsFood = in_array($cartCategory, ['food', 'snack', 'dessert'], true);
+                                            ?>
+                                            <?php if (!$cartIsFood): ?>
+                                                <?= ucfirst(e($row['item']['ukuran'])); ?>
+                                                · <?= e($row['item']['level_gula']); ?>
+                                                · <?= e($row['item']['level_es']); ?>
+                                            <?php endif; ?>
                                         </p>
 
                                         <span class="cashier-unit-price">
