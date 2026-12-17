@@ -1,4 +1,3 @@
-
 <?php
 require '../../config/koneksi.php';
 require '../../config/cek_akses.php';
@@ -18,12 +17,18 @@ function rupiahMenu($angka) {
 // Pencarian menu
 $cari = trim($_GET['cari'] ?? '');
 $filterKategori = trim($_GET['kategori'] ?? '');
-$stmtDaftarKategori = mysqli_prepare($conn, "SELECT nama_kategori FROM kategori_menu WHERE aktif = 1 ORDER BY nama_kategori");
+$stmtDaftarKategori = mysqli_prepare(
+    $conn,
+    "SELECT DISTINCT kategori
+     FROM menu
+     WHERE aktif = 1
+     ORDER BY kategori ASC"
+);
 mysqli_stmt_execute($stmtDaftarKategori);
 $resultDaftarKategori = mysqli_stmt_get_result($stmtDaftarKategori);
 $daftarKategori = [];
 while ($kategoriRow = mysqli_fetch_assoc($resultDaftarKategori)) {
-    $daftarKategori[] = $kategoriRow['nama_kategori'];
+    $daftarKategori[] = $kategoriRow['kategori'];
 }
 mysqli_stmt_close($stmtDaftarKategori);
 
@@ -59,253 +64,116 @@ $totalMenu = $dataTotal['total'];
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kelola Menu | SEMPAT Coffee</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
+    
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'DM Sans', sans-serif;
-            background: #f8f4ed;
-            color: #3e2b20;
-            padding: 35px;
-        }
-
-        .container {
-            max-width: 1250px;
-            margin: auto;
-        }
-
-        .back-link {
-            display: inline-block;
-            color: #805b43;
-            text-decoration: none;
-            margin-bottom: 25px;
-            font-size: 14px;
-            font-weight: 600;
-        }
-
-        .back-link:hover {
-            color: #4a3021;
-        }
-
-        .header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-
-        .title {
-            font-family: 'Playfair Display', serif;
-            font-size: 34px;
-            color: #4a3021;
-            margin-bottom: 8px;
-        }
-
-        .subtitle {
-            color: #927963;
-            font-size: 14px;
-        }
-
-        .toolbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            flex-wrap: wrap;
-            margin-bottom: 20px;
-        }
-
-        .search-form {
-            display: flex;
-            gap: 8px;
-            flex: 1;
-            max-width: 450px;
-        }
-
-        .search-form input {
-            flex: 1;
-            min-width: 0;
-            padding: 11px 14px;
-            border: 1px solid #d8c7b5;
-            border-radius: 8px;
-            outline: none;
-            font-family: inherit;
-            background: #fff;
-        }
-
-        .search-form input:focus {
-            border-color: #a87950;
-        }
-
-        .btn {
-            display: inline-block;
-            padding: 10px 16px;
-            border: none;
-            border-radius: 7px;
-            text-decoration: none;
-            font-family: inherit;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            text-align: center;
-        }
-
-        .btn-search {
-            background: #805b43;
-            color: white;
-        }
-
-        .btn-reset {
-            background: #e9dfd3;
-            color: #5c4030;
-        }
-
-        .btn-add {
-            background: #a87950;
-            color: white;
-        }
-
-        .btn-edit {
-            background: #e8d4b8;
-            color: #60442e;
-        }
-
-        .btn-delete {
-            background: #f2d9d3;
-            color: #a33d32;
-        }
-
-        .btn:hover {
-            opacity: 0.85;
-        }
-
-        .category-filter {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin: 0 0 22px;
-        }
-        .category-btn {
-            display: inline-block;
-            padding: 9px 14px;
-            border: 1px solid #d8c7b5;
-            border-radius: 20px;
-            color: #654735;
-            background: #fff;
-            text-decoration: none;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .category-btn.active {
-            background: #5a3c2b;
-            border-color: #5a3c2b;
-            color: #fff;
-        }
-        .category-btn.manage-category {
-            background: #f1e5d6;
-            border-color: #b98555;
-            color: #5a3c2b;
-        }
-
-        .table-container {
-            background: white;
-            border-radius: 12px;
-            overflow-x: auto;
-            box-shadow: 0 4px 15px rgba(76, 49, 30, 0.07);
-        }
-
-        table {
-            width: 100%;
-            min-width: 1100px;
-            border-collapse: collapse;
-        }
-
-        thead {
-            background: #5a3c2b;
-            color: white;
-        }
-
-        th, td {
-            padding: 14px 12px;
-            text-align: left;
-            font-size: 13px;
-            vertical-align: middle;
-        }
-
-        th {
-            font-weight: 600;
-            white-space: nowrap;
-        }
-
-        tbody tr {
-            border-bottom: 1px solid #eee5dc;
-        }
-
-        tbody tr:hover {
-            background: #fcf9f5;
-        }
-
-        .foto-menu {
-            width: 65px;
-            height: 65px;
-            object-fit: cover;
-            border-radius: 8px;
-        }
-
-        .deskripsi {
-            max-width: 200px;
-            line-height: 1.5;
-        }
-
-        .status {
-            display: inline-block;
-            padding: 5px 10px;
-            border-radius: 20px;
-            font-size: 11px;
-            font-weight: 700;
-        }
-
-        .tersedia {
-            background: #e1efdf;
-            color: #39713a;
-        }
-
-        .habis {
-            background: #f5dfdc;
-            color: #a33d32;
-        }
-
-        .actions {
-            display: flex;
-            gap: 6px;
-            white-space: nowrap;
-        }
-
-        .empty {
-            text-align: center;
-            padding: 35px;
-            color: #927963;
-        }
-
-        @media (max-width: 600px) {
-            body {
-                padding: 18px;
-            }
-
-            .title {
-                font-size: 28px;
-            }
-
-            .search-form {
-                max-width: 100%;
-            }
-        }
-
+    :root {
+        --cherry: #C52E50;
+        --cherry-dark: #A92342;
+        --charcoal: #242124;
+        --ivory: #F5F2EF;
+        --white: #FFFCFA;
+        --blush: #F3DDE2;
+        --muted: #81777A;
+        --line: #E9E1E2;
+        --shadow: 0 10px 30px rgba(36, 33, 36, .06);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        font-family: 'Open Sans', sans-serif;
+        background: var(--ivory);
+        color: var(--charcoal);
+        padding: 34px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+    .back-link {
+        display: inline-flex; align-items: center; gap: 9px;
+        margin-bottom: 26px; padding: 10px 15px;
+        border: 1px solid var(--line); border-radius: 999px;
+        background: var(--white); color: var(--charcoal);
+        text-decoration: none; font-size: 13px; font-weight: 700;
+        transition: .2s ease;
+    }
+    .back-link:hover { color: var(--cherry); border-color: var(--cherry); transform: translateX(-2px); }
+    .header { text-align: left; margin-bottom: 30px; }
+    .eyebrow {
+        color: var(--cherry); font-size: 11px; font-weight: 800;
+        letter-spacing: 2.2px; text-transform: uppercase; margin-bottom: 7px;
+    }
+    .title {
+        font-family: 'Bebas Neue', sans-serif; font-size: clamp(38px, 5vw, 54px);
+        line-height: .98; letter-spacing: .7px; color: var(--charcoal); margin-bottom: 9px;
+    }
+    .subtitle { color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .toolbar {
+        display: flex; justify-content: space-between; align-items: center;
+        gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+        padding: 18px; background: var(--white); border: 1px solid var(--line);
+        border-radius: 18px; box-shadow: var(--shadow);
+    }
+    .search-form { display: flex; gap: 9px; flex: 1; max-width: 650px; }
+    .search-form input {
+        flex: 1; min-width: 180px; padding: 12px 15px;
+        border: 1px solid var(--line); border-radius: 11px; outline: none;
+        font: 13px 'Open Sans', sans-serif; background: #fff; color: var(--charcoal);
+    }
+    .search-form input:focus, .form-control:focus, select:focus {
+        border-color: var(--cherry); box-shadow: 0 0 0 3px rgba(197,46,80,.10);
+    }
+    .menu-action { display: flex; align-items: center; gap: 16px; }
+    .total-menu { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .total-menu strong { color: var(--charcoal); font-size: 16px; }
+    .btn {
+        display: inline-flex; justify-content: center; align-items: center; gap: 7px;
+        padding: 11px 16px; border: 0; border-radius: 10px;
+        text-decoration: none; font: 700 12px 'Open Sans', sans-serif;
+        cursor: pointer; text-align: center; transition: .2s ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(.97); }
+    .btn-search, .btn-add { background: var(--cherry); color: #fff; }
+    .btn-reset { background: var(--blush); color: var(--cherry-dark); }
+    .btn-edit { background: #F7E8EC; color: var(--cherry-dark); }
+    .btn-delete { background: #FCE8E8; color: #A83242; }
+    .category-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+    .category-btn {
+        display: inline-flex; align-items: center; padding: 9px 14px;
+        border: 1px solid #E5DADD; border-radius: 999px; background: var(--white);
+        color: #5E5559; text-decoration: none; font-size: 11px; font-weight: 700;
+        transition: .2s ease;
+    }
+    .category-btn:hover { border-color: var(--cherry); color: var(--cherry); }
+    .category-btn.active { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+    .category-btn.manage-category { background: var(--blush); border-color: #E9C6D0; color: var(--cherry-dark); }
+    .table-container {
+        background: var(--white); border: 1px solid var(--line); border-radius: 18px;
+        overflow: hidden; box-shadow: var(--shadow);
+    }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; min-width: 1100px; border-collapse: collapse; }
+    thead { background: var(--charcoal); color: #fff; }
+    th, td { padding: 15px 13px; text-align: left; font-size: 12px; vertical-align: middle; }
+    th { font-size: 10px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--line); }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr:hover { background: #FFF7F8; }
+    .foto-menu { width: 62px; height: 62px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); }
+    .deskripsi { max-width: 220px; line-height: 1.6; color: #70666A; }
+    .status { display: inline-block; padding: 6px 11px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+    .tersedia { background: #E4F2E9; color: #35734A; }
+    .habis { background: var(--blush); color: var(--cherry-dark); }
+    .actions { display: flex; gap: 7px; white-space: nowrap; }
+    .empty { text-align: center; padding: 38px; color: var(--muted); }
+    @media (max-width: 700px) {
+        body { padding: 18px 13px; }
+        .toolbar { padding: 14px; }
+        .search-form { max-width: 100%; flex-wrap: wrap; }
+        .search-form input { flex-basis: 100%; }
+        .menu-action { width: 100%; justify-content: space-between; }
+        .title { font-size: 42px; }
+    }
     </style>
+
 </head>
 
 <body>
@@ -317,6 +185,7 @@ $totalMenu = $dataTotal['total'];
     </a>
 
     <div class="header">
+        <p class="eyebrow">SEMPAT COFFEE · ADMIN</p>
         <h1 class="title">Kelola Menu</h1>
         <p class="subtitle">
             Atur dan kelola daftar menu SEMPAT Coffee.
@@ -343,7 +212,7 @@ $totalMenu = $dataTotal['total'];
         </form>
 
     <div class="menu-action">
-        <a href="tambah_menu.php" class="btn">+ Tambah Menu</a>
+        <a href="tambah_menu.php" class="btn btn-add">+ Tambah Menu</a>
 
         <p class="total-menu">
             Total Menu : <strong><?= number_format($totalMenu, 0, ',', '.'); ?></strong>
@@ -364,7 +233,7 @@ $totalMenu = $dataTotal['total'];
     </div>
 
     <div class="table-container">
-
+      <div class="table-scroll">
         <table>
             <thead>
                 <tr>
@@ -465,7 +334,7 @@ $totalMenu = $dataTotal['total'];
 
             </tbody>
         </table>
-
+      </div>
     </div>
 
 </div>

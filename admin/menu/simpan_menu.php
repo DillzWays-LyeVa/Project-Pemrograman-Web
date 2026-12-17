@@ -19,7 +19,7 @@ $harga     = filter_var($_POST['harga'] ?? null, FILTER_VALIDATE_INT);
 $stok      = filter_var($_POST['stok'] ?? null, FILTER_VALIDATE_INT);
 $status    = $_POST['status'] ?? '';
 
-$cekKategori = mysqli_prepare($conn, "SELECT 1 FROM kategori_menu WHERE nama_kategori = ? AND aktif = 1 LIMIT 1");
+$cekKategori = mysqli_prepare($conn, "SELECT 1 FROM menu WHERE kategori = ? AND aktif = 1 LIMIT 1");
 mysqli_stmt_bind_param($cekKategori, "s", $kategori);
 mysqli_stmt_execute($cekKategori);
 $kategoriValid = mysqli_stmt_get_result($cekKategori);

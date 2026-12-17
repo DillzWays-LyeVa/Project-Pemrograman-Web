@@ -128,7 +128,7 @@ if (!$queryPesananTerbaru) {
 
     <title>Dashboard Kasir | SEMPAT Coffee</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
         * {
@@ -152,10 +152,7 @@ if (!$queryPesananTerbaru) {
            LAYOUT
         ========================= */
 
-        .admin-layout {
-            display: flex;
-            min-height: 100vh;
-        }
+        .admin-layout { display: block; min-height: 100vh; }
 
         /* =========================
            SIDEBAR
@@ -263,7 +260,7 @@ if (!$queryPesananTerbaru) {
         ========================= */
 
         .admin-main {
-            flex: 1;
+            width: 100%;
             min-width: 0;
             padding: 35px 40px;
         }
@@ -727,52 +724,209 @@ if (!$queryPesananTerbaru) {
                 grid-template-columns: 1fr;
             }
         }
+
+        /* SEMPAT COFFEE — CHERRY NOIR VISUAL SYSTEM */
+        :root { --cherry:#b93456; --cherry-dark:#922943; --ink:#211d1f; --cream:#f7f3f0; --paper:#fffdfb; --line:#eadfe0; --muted:#8d8183; --shadow:0 10px 28px rgba(49,25,32,.06); }
+        body { background:var(--cream)!important; color:var(--ink)!important; font-family:'DM Sans',sans-serif!important; }
+        .page-heading h1,.page-title h1 { color:var(--ink)!important; font-family:'Oswald','Arial Narrow',sans-serif!important; font-weight:600!important; letter-spacing:.4px; text-transform:uppercase; }
+        .eyebrow { color:var(--cherry)!important; letter-spacing:2.2px!important; font-weight:700; }
+        .page-heading p,.page-title p,.muted { color:var(--muted)!important; }
+        .panel,.pending-section,.queue-summary-item,.queue-filter,.table-wrap,.table-card,.stat-card,.quick-card,.profile { border-color:var(--line)!important; background:var(--paper)!important; box-shadow:var(--shadow)!important; }
+        .panel h2,.pending-heading h2,.pending-card h3,.section-heading h3,.table-header h3,.welcome-content h2,.queue-summary-item strong,.pending-total strong { color:var(--ink)!important; }
+        .panel h2,.pending-heading h2,.section-heading h3,.table-header h3,.welcome-content h2 { font-family:'Oswald','Arial Narrow',sans-serif!important; letter-spacing:.2px; }
+        .form-control,input,select,textarea { border-color:#dfd2d5!important; border-radius:10px!important; font-family:'DM Sans',sans-serif!important; }
+        .form-control:focus,input:focus,select:focus,textarea:focus { border-color:var(--cherry)!important; box-shadow:0 0 0 3px rgba(185,52,86,.10)!important; outline:none; }
+        .btn,button.btn { min-height:40px; border-radius:999px!important; font-family:'DM Sans',sans-serif!important; font-weight:700!important; transition:.2s ease; }
+        .btn-dark,.btn-primary,.btn:not(.btn-outline) { background:var(--cherry)!important; color:#fff!important; border:1px solid var(--cherry)!important; }
+        .btn-dark:hover,.btn-primary:hover,.btn:not(.btn-outline):hover { background:var(--cherry-dark)!important; border-color:var(--cherry-dark)!important; transform:translateY(-1px); }
+        .btn-outline { border:1px solid #d9a4b2!important; background:#fffdfb!important; color:var(--cherry)!important; }
+        .btn-outline:hover { background:#fbedf1!important; }
+        .back-row { margin:0 0 22px; }
+        .back-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:0 20px; border:1px solid var(--cherry)!important; border-radius:999px!important; background:transparent!important; color:var(--cherry)!important; text-decoration:none!important; font:700 13px 'DM Sans',sans-serif!important; letter-spacing:.1px; transition:.2s ease; }
+        .back-button:hover { background:#fbedf1!important; color:var(--cherry-dark)!important; transform:translateY(-1px); }
+        .status { border-radius:999px!important; }
+        thead th { background:#f4e4e9!important; color:#68404b!important; }
+        tbody tr:hover { background:#fff7f8!important; }
+        .alert,.flash,.notice { border-radius:12px!important; }
+        @media(max-width:700px) { .back-row{margin-bottom:17px;} .back-button{min-height:42px;padding:0 17px;} }
+
+        .sidebar,.cashier-sidebar,.admin-sidebar { background:#211d1f!important; color:#f9eef1!important; box-shadow:5px 0 22px rgba(30,17,21,.08); }
+        .brand h2 { color:#f2b8c7!important; font-family:'Oswald',sans-serif!important; letter-spacing:1.5px; }
+        .brand p,.menu-label { color:#c8aeb5!important; }
+        .sidebar-menu a { color:#eadde1!important; border-radius:10px!important; }
+        .sidebar-menu a.active { background:var(--cherry)!important; color:#fff!important; }
+        .sidebar-menu a:hover { background:#ffffff14!important; }
+        .welcome-card { background:linear-gradient(115deg,#2a2024,#7f2c45)!important; border-radius:18px!important; }
+        .welcome-content span { color:#f3b9c8!important; }
+        .welcome-decoration { color:#ffffff25!important; }
+        .stat-icon,.quick-icon,.profile-avatar { background:#f8e8ed!important; color:var(--cherry)!important; }
+        .stat-card h2,.quick-card h4 { color:var(--ink)!important; }
+        .quick-link,.table-header a { color:var(--cherry)!important; }
+        .table-card thead { background:#f4e4e9!important; }
+        .table-card th { color:#68404b!important; }
+        .status-diproses,.status-selesai { background:#e8f0ea!important; color:#47745b!important; }
+        .status-siap_diambil { background:#e9edf4!important; color:#526c8c!important; }
+        .status-dibatalkan { background:#fbedf1!important; color:var(--cherry)!important; }
+    
+        /* SEMPAT — SIDEBAR KASIR | CUTE MODERN CHERRY NOIR */
+        .sidebar {
+            position: sticky !important;
+            top: 0;
+            align-self: flex-start;
+            display: flex;
+            flex-direction: column;
+            flex: 0 0 258px;
+            width: 258px;
+            min-height: 100vh;
+            padding: 30px 19px 24px;
+            background: #242124 !important;
+            color: #FFFCFA !important;
+            border-right: 1px solid rgba(243,221,226,.10);
+            box-shadow: 8px 0 28px rgba(36,33,36,.10);
+        }
+        .brand {
+            padding: 0 12px 25px;
+            margin: 0 0 25px;
+            border-bottom: 1px solid rgba(243,221,226,.16);
+        }
+        .brand h2 {
+            color: #FFFCFA !important;
+            font-family: 'Bebas Neue', sans-serif !important;
+            font-size: 31px;
+            font-weight: 400;
+            letter-spacing: .08em;
+        }
+        .brand p {
+            margin-top: 7px;
+            color: #BDB4B7 !important;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+        .menu-label {
+            margin: 13px 10px 9px;
+            color: #A99EA2 !important;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 1.8px;
+        }
+        .sidebar-menu { gap: 4px; }
+        .sidebar-menu a,
+        .logout {
+            min-height: 45px;
+            margin: 4px 0;
+            padding: 11px 14px;
+            border: 1px solid transparent;
+            border-radius: 13px;
+            color: #E8E1E3 !important;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            transition: background .2s ease, color .2s ease, transform .2s ease, border-color .2s ease;
+        }
+        .sidebar-menu a:hover {
+            background: rgba(255,252,250,.08) !important;
+            border-color: rgba(243,221,226,.12);
+            color: #FFFFFF !important;
+            transform: translateX(2px);
+        }
+        .sidebar-menu a.active {
+            background: #C52E50 !important;
+            border-color: rgba(255,252,250,.12);
+            color: #FFFFFF !important;
+            box-shadow: 0 7px 18px rgba(197,46,80,.22);
+        }
+        .menu-icon { color: #F3DDE2; }
+        .sidebar-bottom {
+            margin-top: auto;
+            padding-top: 20px;
+            border-top: 1px solid rgba(243,221,226,.16);
+        }
+        .logout { color: #F3DDE2 !important; }
+        .logout:hover {
+            background: rgba(197,46,80,.16);
+            border-color: rgba(197,46,80,.5);
+            color: #FFFFFF !important;
+        }
+        @media (max-width: 800px) {
+            .sidebar {
+                position: relative !important;
+                width: 100%;
+                flex: 0 0 auto;
+                min-height: auto;
+                padding: 20px 16px;
+            }
+            .brand { padding-bottom: 15px; margin-bottom: 14px; }
+            .sidebar-bottom { margin-top: 12px; padding-top: 10px; }
+        }
+.cashier-logout-wrap {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 14px;
+}
+
+.cashier-logout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: 1px solid #C52E50;
+    border-radius: 999px;
+    background: #FFFCFA;
+    color: #C52E50;
+    font-family: 'Open Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: .2s ease;
+}
+
+.cashier-logout-btn:hover {
+    background: #C52E50;
+    color: #FFFCFA;
+}
+.user-logout-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 20px;
+}
+
+.user-logout-container .user-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.cashier-logout-btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 18px;
+    border: 1px solid #C52E50;
+    border-radius: 999px;
+    background: #FFFCFA;
+    color: #C52E50;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.cashier-logout-btn:hover {
+    background: #C52E50;
+    color: #FFFCFA;
+}
     </style>
 </head>
 
 <body>
 
 <div class="admin-layout">
-
-    <!-- SIDEBAR -->
-    <aside class="sidebar">
-
-        <div class="brand">
-            <h2>SEMPAT.</h2>
-            <p>Sejenak Melepas Penat</p>
-        </div>
-
-        <p class="menu-label">Menu Utama</p>
-
-        <nav class="sidebar-menu">
-
-            <a href="kasir_dashboard.php" class="active">
-                <span class="menu-icon">⌂</span>
-                Dashboard
-            </a>
-
-            <a href="transaksi_baru.php">
-                <span class="menu-icon">＋</span>
-                Transaksi Baru
-            </a>
-
-            <a href="antrean_pesanan.php">
-                <span class="menu-icon">☷</span>
-                Antrean Pesanan
-            </a>
-
-        </nav>
-
-        <div class="sidebar-bottom">
-            <a href="../auth/logout.php" class="logout">
-                <span class="menu-icon">↪</span>
-                Logout
-            </a>
-        </div>
-
-    </aside>
-
-
     <!-- KONTEN UTAMA -->
     <main class="admin-main">
 
@@ -793,6 +947,14 @@ if (!$queryPesananTerbaru) {
                     <strong><?= $namaKasir; ?></strong>
                     <span>Kasir SEMPAT Coffee</span>
                 </div>
+
+                <div class="cashier-logout-wrap">
+                    <a href="../auth/logout.php" class="cashier-logout-btn">
+                        ↪ Logout
+                    </a>
+                </div>
+
+
             </div>
 
         </header>
@@ -814,7 +976,6 @@ if (!$queryPesananTerbaru) {
             </div>
 
             <div class="welcome-decoration">
-                ☕
             </div>
 
         </section>
@@ -1034,3 +1195,7 @@ if (!$queryPesananTerbaru) {
 
 </body>
 </html>
+
+<style>
+.admin-layout{display:block!important;width:100%;}.admin-main{width:100%;max-width:none;margin:0 auto;}
+</style>

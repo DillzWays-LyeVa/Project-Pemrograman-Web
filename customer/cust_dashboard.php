@@ -74,7 +74,7 @@ $sqlAktivitas = "
     LEFT JOIN detail_pesanan dp ON dp.id_pesanan = p.id_pesanan
     LEFT JOIN menu m ON m.id_menu = dp.id_menu
     WHERE p.id_user = ?
-      AND p.status_pesanan IN ('menunggu_konfirmasi', 'diproses', 'siap_diambil', 'selesai', 'dibatalkan')
+      AND p.status_pesanan IN ('menunggu_konfirmasi', 'diproses', 'siap_diambil', 'selesai')
     GROUP BY p.id_pesanan, p.tipe_pesanan, p.total_harga, p.status_pesanan, p.tgl_pesan
     ORDER BY p.tgl_pesan DESC
 ";
@@ -91,7 +91,6 @@ $aktivitas = [
     'diproses' => [],
     'siap_diambil' => [],
     'selesai' => [],
-    'dibatalkan' => []
 ];
 while ($row = mysqli_fetch_assoc($hasilAktivitas)) {
     $aktivitas[$row['status_pesanan']][] = $row;
@@ -105,7 +104,6 @@ function labelStatusMember($status)
         'diproses' => 'Diproses',
         'siap_diambil' => 'Siap Diambil',
         'selesai' => 'Selesai',
-        'dibatalkan' => 'Dibatalkan'
     ];
     return $label[$status] ?? ucfirst(str_replace('_', ' ', $status));
 }
@@ -511,11 +509,6 @@ a {
     color: var(--green);
 }
 
-.status-dibatalkan {
-    background: #ffe9e9;
-    color: var(--red);
-}
-
 .product-list {
     font-size: 11px;
     color: var(--muted);
@@ -700,7 +693,86 @@ a {
         flex-direction: column;
     }
 }
-    </style>
+    
+
+/* SEMPAT COFFEE — CUTE MODERN CHERRY NOIR (shared design system) */
+:root{--sc-ink:#242124;--sc-cherry:#C52E50;--sc-cherry-dark:#9F2440;--sc-ivory:#F5F2EF;--sc-blush:#F3DDE2;--sc-white:#FFFCFA;--sc-stone:#D9D5D2;--sc-muted:#82777C;--sc-shadow:0 12px 32px rgba(65,24,37,.09);--sc-radius:22px}
+*{box-sizing:border-box}
+body{margin:0!important;background:var(--sc-ivory)!important;color:var(--sc-ink)!important;font-family:'Open Sans',sans-serif!important}
+h1,h2,h3,h4,.section-title{font-family:'Bebas Neue',sans-serif!important;letter-spacing:.035em;color:var(--sc-ink)!important}
+.topbar{min-height:76px!important;background:var(--sc-ink)!important;padding:0 max(calc((100% - 1200px)/2),4%)!important;box-shadow:0 7px 24px rgba(36,33,36,.14)!important}
+.brand{font-family:'Bebas Neue',sans-serif!important;font-size:30px!important;letter-spacing:.07em;color:#fff!important}
+.brand-caption{font-family:'Open Sans',sans-serif!important;color:#F3DDE2!important;font-size:9px!important;letter-spacing:.12em}
+.logout{border:1px solid rgba(255,255,255,.32)!important;border-radius:999px!important;padding:9px 17px!important;color:#fff!important;font:700 12px 'Open Sans',sans-serif!important}
+.logout:hover{background:var(--sc-cherry)!important;border-color:var(--sc-cherry)!important}
+.container{width:min(1200px,92%)!important;max-width:1200px!important;margin:34px auto 60px!important}
+.welcome{border:1px solid #F0E0E4!important;border-radius:26px!important;background:linear-gradient(112deg,var(--sc-white),#F7E5E9)!important;color:var(--sc-ink)!important;padding:38px 42px!important;box-shadow:var(--sc-shadow)!important}
+.welcome-label,.section-kicker{color:var(--sc-cherry)!important;font-size:10px!important;font-weight:800!important;letter-spacing:.16em!important}
+.welcome h1{font-size:clamp(42px,5vw,60px)!important;margin:10px 0 7px!important;line-height:1!important}
+.welcome p{color:var(--sc-muted)!important;font-size:14px!important;line-height:1.7}
+.welcome-art{display:grid!important;place-items:center;width:112px!important;height:112px!important;border-radius:50%!important;background:var(--sc-blush)!important;color:var(--sc-cherry)!important;font-size:52px!important}
+.action-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:18px!important;margin:35px 0 20px!important}
+.section-title{font-size:36px!important;margin:5px 0!important}
+.order-button{display:inline-flex!important;align-items:center;justify-content:center;background:var(--sc-cherry)!important;color:#fff!important;border-radius:999px!important;padding:13px 22px!important;font:800 12px 'Open Sans',sans-serif!important;box-shadow:0 6px 16px rgba(197,46,80,.18)!important}
+.order-button:hover{background:var(--sc-cherry-dark)!important;transform:translateY(-2px)}
+.stats{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:17px!important;margin:0 0 42px!important}
+.stat-card{background:var(--sc-white)!important;border:1px solid #EDE0E3!important;border-radius:21px!important;padding:22px!important;box-shadow:var(--sc-shadow)!important}
+.stat-card.points-card{background:linear-gradient(135deg,var(--sc-cherry),#8F233D)!important;color:#fff!important;border:0!important}
+.stat-card.points-card *{color:#fff!important}
+.stat-top{font:800 10px 'Open Sans',sans-serif!important;letter-spacing:.12em!important;color:var(--sc-muted)!important}
+.stat-icon{display:grid!important;place-items:center;width:34px!important;height:34px!important;border-radius:12px!important;background:var(--sc-blush)!important;color:var(--sc-cherry)!important}
+.stat-value{font-family:'Bebas Neue',sans-serif!important;font-size:36px!important;color:var(--sc-cherry)!important;margin:12px 0 7px!important}
+.points-card .stat-value{color:#fff!important}
+.stat-note{font:12px/1.6 'Open Sans',sans-serif!important;color:var(--sc-muted)!important}
+.points-card .stat-note{color:#FCEBF0!important}
+.activity-head{margin:0 0 20px!important}
+.activity-head p{color:var(--sc-muted)!important;font-size:13px}
+.status-section{margin:18px 0 22px!important;padding:20px!important;background:rgba(255,252,250,.72)!important;border:1px solid #EDE0E3!important;border-radius:21px!important}
+.status-heading{display:flex!important;align-items:center!important;gap:12px!important;margin-bottom:15px!important}
+.status-heading h3{font-size:25px!important;margin:0!important}
+.count{display:grid!important;place-items:center;min-width:27px;height:27px;border-radius:50%!important;background:var(--sc-blush)!important;color:var(--sc-cherry)!important;font:800 11px 'Open Sans',sans-serif!important}
+.status-line{height:1px!important;background:#E9DDE0!important;flex:1}
+.orders{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))!important;gap:13px!important}
+.order-card{background:var(--sc-white)!important;border:1px solid #EDE0E3!important;border-radius:17px!important;padding:18px!important;box-shadow:0 5px 16px rgba(65,24,37,.05)!important;transition:.2s}
+.order-card:hover{transform:translateY(-3px);box-shadow:var(--sc-shadow)!important}
+.order-id{font:24px 'Bebas Neue',sans-serif!important;color:var(--sc-cherry)!important}
+.order-date,.order-type{font-size:11px!important;color:var(--sc-muted)!important}
+.status-pill{display:inline-flex!important;align-items:center;border-radius:999px!important;padding:6px 10px!important;font:700 10px 'Open Sans',sans-serif!important;background:var(--sc-blush)!important;color:var(--sc-cherry-dark)!important}
+.product-list{padding:13px 0!important;color:#5E5358!important;font-size:12px!important;line-height:1.65}
+.order-bottom{border-top:1px solid #F0E5E7!important;padding-top:12px!important}
+.order-total{font-weight:800!important;color:var(--sc-cherry)!important}
+.empty{padding:20px!important;border:1px dashed #DDBAC4!important;border-radius:14px!important;background:#FFF7F8!important;color:var(--sc-muted)!important;text-align:center}
+.footer-note{padding:24px 0!important;text-align:center!important;color:var(--sc-muted)!important;font:800 10px 'Open Sans',sans-serif!important;letter-spacing:.16em}
+.popup-overlay{background:rgba(36,33,36,.65)!important;backdrop-filter:blur(5px)}
+.popup-card{background:var(--sc-white)!important;border:1px solid #F0E0E4!important;border-radius:25px!important;box-shadow:var(--sc-shadow)!important}
+.popup-icon{background:var(--sc-blush)!important;color:var(--sc-cherry)!important}
+.popup-button{display:inline-block;background:var(--sc-cherry)!important;color:#fff!important;border-radius:999px!important;padding:11px 23px!important}
+@media(max-width:760px){.container{margin:22px auto 40px!important}.welcome{padding:27px!important}.stats{grid-template-columns:1fr!important}.action-row{align-items:flex-start!important;flex-direction:column!important}.order-button{width:100%}.orders{grid-template-columns:1fr!important}}
+
+</style>
+
+<style id="sempat-font-consistency">
+
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap');
+/* FINAL TYPOGRAPHY LOCK — SEMPAT COFFEE */
+html, body, body *:not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.brand):not(.logo):not(.section-title):not(.page-heading h1):not(.cashier-section-heading h2):not(.cashier-product-name):not(.menu-title):not(.order-id):not(.stat-value) {
+  font-family:'Open Sans',sans-serif!important;
+}
+h1,h2,h3,h4,h5,h6,
+.brand,.logo,.section-title,.page-heading h1,
+.cashier-section-heading h2,.cashier-product-name,
+.menu-title,.order-id,.stat-value {
+  font-family:'Bebas Neue',sans-serif!important;
+  font-weight:400!important;
+  letter-spacing:.035em!important;
+}
+button,input,select,textarea,option,
+.btn,.btn-primary,.btn-dark,.btn-block,
+.popup-button,.logout,.order-button {
+  font-family:'Open Sans',sans-serif!important;
+}
+
+</style>
 </head>
 <body>
 <?php if ($popupPesananBerhasil): ?>
@@ -729,7 +801,9 @@ a {
             <h1>Hai, <?= e($namaPelanggan); ?>!</h1>
             <p>Selamat datang kembali. Saatnya menikmati jeda kecil dan minuman favoritmu.</p>
         </div>
-        <div class="welcome-art">☕</div>
+        <div class="welcome-art">
+            <a href="../assets/logo.png"></a>
+        </div>
     </section>
 
     <section class="action-row">
@@ -770,7 +844,6 @@ a {
         'diproses' => 'Pesanan Diproses',
         'siap_diambil' => 'Siap Diambil',
         'selesai' => 'Pesanan Selesai',
-        'dibatalkan' => 'Pesanan Dibatalkan'
     ];
     foreach ($statusInfo as $statusKey => $judulStatus):
     ?>

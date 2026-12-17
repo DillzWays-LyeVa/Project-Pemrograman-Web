@@ -14,37 +14,47 @@ function eAdmin($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
-// Ringkasan pembelian hari ini
+// Ringkasan pembelian hari ini — mengikuti status pada riwayat_penjualan.php
 $query_pembelian = mysqli_query($conn, "
     SELECT COUNT(*) AS total
     FROM pesanan
     WHERE DATE(tgl_pesan) = CURDATE()
+      AND status_pesanan IN ('diproses', 'siap_diambil', 'selesai')
 ");
+$pembelian_hari_ini = $query_pembelian
+    ? (int) (mysqli_fetch_assoc($query_pembelian)['total'] ?? 0)
+    : 0;
 
-$pembelian_hari_ini = mysqli_fetch_assoc($query_pembelian)['total'] ?? 0;
-
-// Total pemasukan hari ini
-// Hanya transaksi selesai dengan pembayaran diterima
+// Pemasukan hari ini — mengikuti perhitungan penjualan pada riwayat_penjualan.php
 $query_pemasukan = mysqli_query($conn, "
-    SELECT COALESCE(SUM(p.total_harga), 0) AS total
-    FROM pesanan p
-    INNER JOIN pembayaran b ON p.id_pesanan = b.id_pesanan
-    WHERE DATE(p.tgl_pesan) = CURDATE()
-    AND p.status_pesanan = 'selesai'
-    AND b.status_bayar = 'diterima'
-");
-
-$pemasukan_hari_ini = mysqli_fetch_assoc($query_pemasukan)['total'] ?? 0;
-
-// Jumlah pembelian selesai hari ini
-$query_selesai = mysqli_query($conn, "
-    SELECT COUNT(*) AS total
+    SELECT COALESCE(SUM(total_harga), 0) AS total
     FROM pesanan
     WHERE DATE(tgl_pesan) = CURDATE()
-    AND status_pesanan = 'selesai'
+      AND status_pesanan IN ('diproses', 'siap_diambil', 'selesai')
 ");
+$pemasukan_hari_ini = $query_pemasukan
+    ? (float) (mysqli_fetch_assoc($query_pemasukan)['total'] ?? 0)
+    : 0;
 
-$total_selesai = mysqli_fetch_assoc($query_selesai)['total'] ?? 0;
+// Total akun staff
+$query_total_staff = mysqli_query($conn, "
+    SELECT COUNT(*) AS total
+    FROM users
+    WHERE role IN ('admin', 'kasir')
+");
+$total_staff = $query_total_staff
+    ? (int) (mysqli_fetch_assoc($query_total_staff)['total'] ?? 0)
+    : 0;
+
+// Total akun pelanggan/member
+$query_total_member = mysqli_query($conn, "
+    SELECT COUNT(*) AS total
+    FROM users
+    WHERE role = 'pelanggan'
+");
+$total_member = $query_total_member
+    ? (int) (mysqli_fetch_assoc($query_total_member)['total'] ?? 0)
+    : 0;
 
 // Jumlah menu tersedia
 $query_menu = mysqli_query($conn, "
@@ -56,14 +66,19 @@ $query_menu = mysqli_query($conn, "
 
 $total_menu = mysqli_fetch_assoc($query_menu)['total'] ?? 0;
 
-// Jumlah stok menipis (1 sampai 5)
+// Jumlah menu aktif yang perlu disiapkan (stok 0 sampai 5).
+// Baris penanda kategori seperti KP-000 tidak dihitung sebagai produk.
 $query_stok_menipis = mysqli_query($conn, "
     SELECT COUNT(*) AS total
     FROM menu
-    WHERE stok BETWEEN 1 AND 5
+    WHERE stok <= 5
+      AND aktif = 1
+      AND id_menu NOT LIKE '%-000'
 ");
 
-$total_stok_menipis = mysqli_fetch_assoc($query_stok_menipis)['total'] ?? 0;
+$total_stok_menipis = $query_stok_menipis
+    ? (int) (mysqli_fetch_assoc($query_stok_menipis)['total'] ?? 0)
+    : 0;
 
 // Riwayat pembelian dengan status akhir
 $query_riwayat = mysqli_query($conn, "
@@ -84,9 +99,9 @@ $query_riwayat = mysqli_query($conn, "
     LEFT JOIN menu m
         ON d.id_menu = m.id_menu
     WHERE p.status_pesanan IN (
-        'selesai',
-        'dibatalkan',
-        'kadaluarsa'
+        'diproses',
+        'siap_diambil',
+        'selesai'
     )
     GROUP BY
         p.id_pesanan,
@@ -99,13 +114,16 @@ $query_riwayat = mysqli_query($conn, "
     LIMIT 8
 ");
 
-// Daftar stok menipis dan habis
+// Daftar produk yang stoknya perlu disiapkan.
+// Baris penanda kategori (akhiran -000) dikecualikan.
 $query_peringatan = mysqli_query($conn, "
     SELECT id_menu, nama_menu, kategori, stok, harga, status
     FROM menu
     WHERE stok <= 5
-    ORDER BY stok ASC
-    LIMIT 5
+      AND aktif = 1
+      AND id_menu NOT LIKE '%-000'
+    ORDER BY stok ASC, nama_menu ASC
+    LIMIT 999
 ");
 
 ?>
@@ -122,7 +140,7 @@ $query_peringatan = mysqli_query($conn, "
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Open+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
 <style>
 
@@ -171,9 +189,9 @@ body {
 }
 
 .sidebar-brand {
-    padding: 0 12px 30px;
-    border-bottom: 1px solid #574239;
-    margin-bottom: 30px;
+    padding: 0 12px 25px;
+    border-bottom: 1px solid rgba(243,221,226,.16);
+    margin-bottom: 25px;
 }
 
 .sidebar-brand h2 {
@@ -546,8 +564,20 @@ td small {
     }
 
     .sidebar {
+        position: relative;
         width: 100%;
+        flex: 0 0 auto;
         min-height: auto;
+        padding: 20px 16px;
+    }
+
+    .sidebar-brand {
+        padding-bottom: 15px;
+        margin-bottom: 14px;
+    }
+
+    .sidebar-label {
+        margin-top: 10px;
     }
 
     .sidebar a.logout {
@@ -589,6 +619,340 @@ td small {
     .quick-links {
         grid-template-columns: 1fr;
     }
+}
+
+
+
+/* =========================================
+   SEMPAT COFFEE — CUTE MODERN CHERRY NOIR
+   Bebas Neue + Open Sans
+========================================= */
+:root {
+    --cream: #F5F2EF;
+    --paper: #FFFCFA;
+    --brown: #242124;
+    --dark: #242124;
+    --caramel: #C52E50;
+    --muted: #82777C;
+    --border: #D9D5D2;
+    --green: #64866F;
+    --red: #C52E50;
+    --yellow: #B58A3B;
+    --cherry: #C52E50;
+    --blush: #F3DDE2;
+}
+body {
+    background: var(--cream);
+    color: var(--brown);
+    font-family: 'Open Sans', Arial, sans-serif;
+}
+.sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    width: 258px;
+    flex: 0 0 258px;
+    min-height: 100vh;
+    padding: 30px 19px 24px;
+    background: #242124;
+    color: #FFFCFA;
+    box-shadow: 8px 0 28px rgba(36,33,36,.10);
+    border-right: 1px solid rgba(243,221,226,.10);
+}
+.sidebar-brand h2,
+.page-heading h1,
+.section-heading h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-weight: 400;
+    letter-spacing: .045em;
+}
+.sidebar-brand h2 { font-size: 31px; letter-spacing: .08em; }
+.sidebar-brand span { color: #F3DDE2; }
+.sidebar-brand p {
+    margin: 7px 0 0;
+    color: #BDB4B7;
+    font-family: 'Open Sans', sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+.sidebar-label {
+    padding: 0 12px;
+    margin: 13px 0 9px;
+    color: #A99EA2;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+}
+.sidebar a {
+    display: flex;
+    align-items: center;
+    min-height: 45px;
+    margin: 4px 0;
+    padding: 11px 14px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    color: #E8E1E3;
+    font-family: 'Open Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background .2s ease, color .2s ease, transform .2s ease, border-color .2s ease;
+}
+.sidebar a:hover,
+.sidebar a.active {
+    background: var(--cherry);
+    border-color: rgba(255,252,250,.12);
+    color: #fff;
+    transform: translateX(2px);
+    box-shadow: 0 7px 18px rgba(197,46,80,.22);
+}
+.sidebar a.logout {
+    margin-top: auto;
+    border-color: rgba(243,221,226,.15);
+    color: #F3DDE2;
+}
+.sidebar a.logout:hover {
+    background: rgba(197,46,80,.16);
+    border-color: rgba(197,46,80,.5);
+    color: #fff;
+    box-shadow: none;
+}
+.admin-main { padding: 38px clamp(20px, 3vw, 48px) 50px; }
+.page-heading { margin-bottom: 27px; }
+.page-heading span {
+    color: var(--cherry);
+    font-family: 'Open Sans', sans-serif;
+    font-weight: 800;
+    letter-spacing: 2.2px;
+}
+.page-heading h1 {
+    color: var(--brown);
+    font-size: 42px;
+    margin: 7px 0 5px;
+}
+.page-heading p { color: var(--muted); font-size: 13px; }
+.date-label {
+    border: 1px solid #E8DDE0;
+    border-radius: 999px;
+    background: var(--paper);
+    color: #69565D;
+    padding: 11px 17px;
+}
+.stats-grid {
+    gap: 16px;
+    margin-bottom: 36px;
+}
+.stat-card {
+    position: relative;
+    display: block;
+    min-width: 0;
+    padding: 21px 22px 20px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--paper);
+    box-shadow: 0 9px 26px rgba(65,24,37,.055);
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.stat-card::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 5px;
+    background: var(--cherry);
+}
+.stat-card-link:hover {
+    transform: translateY(-4px);
+    border-color: #E5B9C5;
+    box-shadow: 0 14px 30px rgba(65,24,37,.10);
+}
+.stat-top { align-items: center; }
+.stat-card h3 {
+    margin: 0;
+    color: #766970;
+    font: 700 12px 'Open Sans', sans-serif;
+}
+.stat-icon {
+    width: 39px; height: 39px;
+    border-radius: 13px;
+    background: var(--blush);
+    color: var(--cherry);
+    font-size: 18px;
+}
+.stat-card p {
+    margin: 17px 0 5px;
+    color: var(--brown);
+    font: 400 35px 'Bebas Neue', sans-serif;
+    letter-spacing: .025em;
+    line-height: 1.05;
+}
+.stat-card p.stat-value-money {
+    font-size: clamp(20px, 1.7vw, 29px);
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+}
+.stat-card small {
+    margin-top: 8px;
+    color: var(--muted);
+    font: 500 10px 'Open Sans', sans-serif;
+}
+.stat-card-arrow {
+    position: absolute;
+    right: 20px;
+    bottom: 17px;
+    color: #C52E50;
+    font-size: 17px;
+    opacity: .75;
+}
+.stat-card-member::before { background: #8B7890; }
+.stat-card-staff::before { background: #8A9A83; }
+.dashboard-section { margin-bottom: 32px; }
+.section-heading { margin-bottom: 15px; }
+.section-heading h2 { font-size: 28px; color: var(--brown); }
+.section-heading a {
+    color: var(--cherry);
+    text-decoration: none;
+    font: 700 11px 'Open Sans', sans-serif;
+}
+.section-heading a:hover { text-decoration: underline; }
+.table-wrapper, .stock-card, .quick-link {
+    border: 1px solid var(--border);
+    border-radius: 17px;
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgba(65,24,37,.045);
+}
+thead { background: var(--blush); }
+th {
+    color: #633747;
+    font: 800 10px 'Open Sans', sans-serif;
+    letter-spacing: .7px;
+}
+td {
+    color: #554A4F;
+    font: 500 11px 'Open Sans', sans-serif;
+}
+tbody tr:hover { background: #FFF7F8; }
+.status { border-radius: 999px; padding: 7px 11px; }
+.status-diproses { background: #FCE9EE; color: #A92D4B; }
+.status-siap_diambil { background: #E9EEF5; color: #526F91; }
+.status-selesai { background: #E7F1E9; color: #39734D; }
+.stock-card { padding: 22px; }
+.stock-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 17px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #F0E7E9;
+}
+.stock-card-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.stock-card-title h3 {
+    margin: 0;
+    color: var(--brown);
+    font: 400 27px 'Bebas Neue', sans-serif;
+    letter-spacing: .045em;
+}
+.stock-alert-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: var(--blush);
+    color: var(--cherry);
+    font: 700 10px 'Open Sans', sans-serif;
+}
+.stock-update-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 15px;
+    border-radius: 999px;
+    background: var(--cherry);
+    color: #fff;
+    text-decoration: none;
+    font: 700 11px 'Open Sans', sans-serif;
+    transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+}
+.stock-update-link:hover {
+    background: #A92342;
+    color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 7px 16px rgba(197,46,80,.2);
+}
+.stock-item {
+    border-color: #F0E7E9;
+    padding: 16px 0;
+}
+.stock-item strong { color: var(--brown); font-family: 'Open Sans', sans-serif; }
+.stock-item small { color: var(--muted); }
+.stock-current {
+    display: block;
+    margin-top: 5px;
+    color: var(--muted);
+    font: 500 10px 'Open Sans', sans-serif;
+}
+.stock-current b { color: var(--brown); font-weight: 800; }
+.stock-count {
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: #FFF0F1;
+}
+.stock-low {
+    color: #A66B16;
+    background: #FFF2DF;
+}
+.stock-empty {
+    color: var(--cherry);
+    background: var(--blush);
+}
+.stock-empty-state {
+    padding: 24px 10px;
+    color: var(--muted);
+    text-align: center;
+    font: 500 12px 'Open Sans', sans-serif;
+}
+@media(max-width: 520px) {
+    .stock-card-header { align-items: flex-start; flex-direction: column; }
+    .stock-card-title { align-items: flex-start; flex-direction: column; gap: 7px; }
+    .stock-card-title h3 { font-size: 25px; }
+    .stock-update-link { width: 100%; }
+    .stock-item { align-items: flex-start; }
+    .stock-count { font-size: 10px; }
+}
+.quick-link {
+    border-radius: 14px;
+    text-decoration: none;
+    transition: .2s ease;
+}
+.quick-link:hover {
+    border-color: #E5B9C5;
+    background: #FFF7F8;
+    transform: translateY(-3px);
+}
+.quick-link strong { color: var(--brown); font-family: 'Open Sans', sans-serif; }
+.quick-link .quick-icon { color: var(--cherry); }
+@media(max-width: 800px) {
+    .sidebar { border-radius: 0 0 18px 18px; }
+    .admin-main { padding: 25px 18px 38px; }
+}
+@media(max-width: 500px) {
+    .stats-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-card { padding: 16px 14px; border-radius: 14px; }
+    .stat-card h3 { font-size: 10px; }
+    .stat-card p { font-size: 29px; }
+    .stat-card p.stat-value-money { font-size: 19px; }
+    .stat-card-arrow { right: 12px; bottom: 12px; }
 }
 
 </style>
@@ -656,58 +1020,43 @@ td small {
         <!-- STATISTICS -->
         <section class="stats-grid">
 
-            <div class="stat-card">
-
+            <a href="laporan/riwayat_penjualan.php?periode=hari_ini" class="stat-card stat-card-link stat-card-sales">
                 <div class="stat-top">
                     <h3>Pembelian Hari Ini</h3>
-                    <div class="stat-icon">🛍️</div>
+                    <div class="stat-icon">🛍</div>
                 </div>
-
                 <p><?= number_format($pembelian_hari_ini); ?></p>
-                <small>Total transaksi masuk hari ini</small>
+                <small>Lihat transaksi hari ini</small>
+                <span class="stat-card-arrow">↗</span>
+            </a>
 
-            </div>
-
-
-            <div class="stat-card">
-
+            <a href="laporan/riwayat_penjualan.php?periode=hari_ini" class="stat-card stat-card-link stat-card-income">
                 <div class="stat-top">
                     <h3>Pemasukan Hari Ini</h3>
-                    <div class="stat-icon">💰</div>
+                    <div class="stat-icon">♥</div>
                 </div>
+                <p class="stat-value-money"><?= rupiahAdmin($pemasukan_hari_ini); ?></p>
+                <small>Nilai penjualan hari ini</small>
+                <span class="stat-card-arrow">↗</span>
+            </a>
 
-                <p style="font-size: 22px;">
-                    <?= rupiahAdmin($pemasukan_hari_ini); ?>
-                </p>
-
-                <small>Transaksi selesai dan dibayar</small>
-
-            </div>
-
-
-            <div class="stat-card">
-
+            <a href="staff/kelola_staff.php" class="stat-card stat-card-link stat-card-staff">
                 <div class="stat-top">
-                    <h3>Pembelian Selesai</h3>
-                    <div class="stat-icon">✓</div>
+                    <h3>Total Staff</h3>
+                    <div class="stat-icon">♙</div>
                 </div>
+                <p><?= number_format($total_staff); ?></p>
+                <small>Kelola akun staff</small>
+                <span class="stat-card-arrow">↗</span>
+            </a>
 
-                <p><?= number_format($total_selesai); ?></p>
-                <small>Transaksi selesai hari ini</small>
-
-            </div>
-
-
-            <div class="stat-card">
-
+            <div class="stat-card stat-card-member">
                 <div class="stat-top">
-                    <h3>Stok Menipis</h3>
-                    <div class="stat-icon">⚠</div>
+                    <h3>Total Member</h3>
+                    <div class="stat-icon">♡</div>
                 </div>
-
-                <p><?= number_format($total_stok_menipis); ?></p>
-                <small>Menu dengan stok 1–5 unit</small>
-
+                <p><?= number_format($total_member); ?></p>
+                <small>Pengguna dengan role pelanggan</small>
             </div>
 
         </section>
@@ -773,25 +1122,9 @@ td small {
 
                                 <td>
 
-                                    <?php if ($row['status_pesanan'] === 'selesai'): ?>
-
-                                        <span class="status status-selesai">
-                                            Selesai
-                                        </span>
-
-                                    <?php elseif ($row['status_pesanan'] === 'dibatalkan'): ?>
-
-                                        <span class="status status-dibatalkan">
-                                            Dibatalkan
-                                        </span>
-
-                                    <?php else: ?>
-
-                                        <span class="status status-kadaluarsa">
-                                            Kadaluarsa
-                                        </span>
-
-                                    <?php endif; ?>
+                                    <span class="status status-<?= eAdmin($row['status_pesanan']); ?>">
+                                        <?= eAdmin(ucwords(str_replace('_', ' ', $row['status_pesanan']))); ?>
+                                    </span>
 
                                 </td>
 
@@ -826,6 +1159,19 @@ td small {
                 <!-- STOCK ALERT -->
                 <div class="stock-card">
 
+                    <div class="stock-card-header">
+                        <div class="stock-card-title">
+                            <h3>Stok Perlu Disiapkan</h3>
+                            <span class="stock-alert-count">
+                                <?= number_format($total_stok_menipis); ?> menu perlu perhatian
+                            </span>
+                        </div>
+
+                        <a href="menu/kelola_menu.php" class="stock-update-link">
+                            Perbarui Stok <span aria-hidden="true">→</span>
+                        </a>
+                    </div>
+
                     <?php if ($query_peringatan && mysqli_num_rows($query_peringatan) > 0): ?>
 
                         <?php while ($stok = mysqli_fetch_assoc($query_peringatan)): ?>
@@ -840,12 +1186,13 @@ td small {
                                     <small>
                                         <?= eAdmin($stok['kategori']); ?>
                                     </small>
+                                    <span class="stock-current">
+                                        Stok saat ini: <b><?= number_format((int)$stok['stok']); ?> unit</b>
+                                    </span>
                                 </div>
 
-                                <span class="stock-count <?= $stok['stok'] == 0 ? 'stock-empty' : 'stock-low'; ?>">
-
-                                    <?= $stok['stok'] == 0 ? 'Habis' : 'Sisa ' . $stok['stok']; ?>
-
+                                <span class="stock-count <?= (int)$stok['stok'] === 0 ? 'stock-empty' : 'stock-low'; ?>">
+                                    <?= (int)$stok['stok'] === 0 ? 'Habis' : 'Menipis'; ?>
                                 </span>
 
                             </div>
@@ -854,8 +1201,8 @@ td small {
 
                     <?php else: ?>
 
-                        <div class="empty-data">
-                            Semua stok dalam kondisi aman.
+                        <div class="stock-empty-state">
+                            Semua stok dalam kondisi aman. Tidak ada menu yang perlu disiapkan.
                         </div>
 
                     <?php endif; ?>
@@ -863,37 +1210,6 @@ td small {
                 </div>
 
 
-                <!-- QUICK ACCESS -->
-                <div class="quick-links">
-
-                    <a href="menu/kelola_menu.php" class="quick-link">
-                        <span class="quick-icon">☕</span>
-                        <div>
-                            <strong>Kelola Menu</strong>
-                            <small>Tambah dan edit menu</small>
-                        </div>
-                    </a>
-
-                    <a href="
-                    staff/kelola_staff.php" class="quick-link">
-                        <span class="quick-icon">▦</span>
-                        <div>
-                            <strong>Kelola Staff</strong>
-                            <small>CRUD Akun Staff</small>
-                        </div>
-                    </a>
-
-
-                    <a href="laporan/riwayat_penjualan.php" class="quick-link">
-                        <span class="quick-icon">◷</span>
-                        <div>
-                            <strong>Riwayat Penjualan</strong>
-                            <small>Periksa Riwayat Penjualan</small>
-                        </div>
-                    </a>
-
-
-                </div>
 
             </div>
 
